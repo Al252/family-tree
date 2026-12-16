@@ -77,3 +77,26 @@ describe("relationshipLabel", () => {
     expect(relationshipLabel(g, "thomas", "ruth")).toBe("Partner");
   });
 });
+
+describe("everyone view", () => {
+  it("places every person once, without overlaps, generations in rows", () => {
+    const l = layoutTree(g, "", { view: "everyone" });
+    const ids = l.nodes.map((n) => n.id);
+    expect(new Set(ids)).toEqual(new Set(people.map((p) => p.id)));
+    expect(ids.length).toBe(people.length);
+    expect(noOverlap(l.nodes)).toBe(true);
+    const y = (id: string) => l.nodes.find((n) => n.id === id)!.y;
+    expect(y("thomas")).toBeGreaterThan(y("walter"));
+    expect(y("sophie")).toBeGreaterThan(y("anne"));
+  });
+
+  it("joins two separate families married together with a dashed link", () => {
+    // Ruth's parents form their own branch; Ruth is drawn once, under Thomas.
+    const ps = [...people, person("ruthdad"), person("ruthmum"), person("loner")];
+    const fs = [...families, { id: "f4", partner1Id: "ruthdad", partner2Id: "ruthmum", childIds: ["ruth"] }];
+    const l = layoutTree(new FamilyGraph(ps, fs), "", { view: "everyone" });
+    expect(l.nodes.length).toBe(ps.length);
+    expect(noOverlap(l.nodes)).toBe(true);
+    expect(l.links.length).toBeGreaterThan(0);
+  });
+});

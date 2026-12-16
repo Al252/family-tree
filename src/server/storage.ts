@@ -65,7 +65,7 @@ export function supabaseBackend(url: string, serviceKey: string, bucket: string,
       // 200 = created; 400/409 = it already exists.
       if (!res.ok && res.status !== 400 && res.status !== 409) {
         bucketReady = null;
-        throw new Error(`Could not prepare photo storage (${res.status}).`);
+        throw new Error(`Could not prepare photo storage (${res.status}): ${(await res.text()).slice(0, 200)}`);
       }
     })());
 
@@ -77,7 +77,7 @@ export function supabaseBackend(url: string, serviceKey: string, bucket: string,
         headers: { ...headers, "Content-Type": contentType, "x-upsert": "true" },
         body: new Uint8Array(body),
       });
-      if (!res.ok) throw new Error(`Upload to storage failed (${res.status}).`);
+      if (!res.ok) throw new Error(`Upload to storage failed (${res.status}): ${(await res.text()).slice(0, 200)}`);
     },
     async get(key) {
       const res = await fetchImpl(objectUrl(key), { headers });
@@ -95,13 +95,69 @@ export function supabaseBackend(url: string, serviceKey: string, bucket: string,
   };
 }
 
+/**
+ * Find the Supabase project URL: SUPABASE_URL, the name Vercel's Supabase integration uses,
+ * or worked out from a Supabase DATABASE_URL (user "postgres.<ref>" or host "db.<ref>.supabase.co").
+ */
+export function resolveSupabaseUrl(env: Record<string, string | undefined> = process.env): string | null {
+  const explicit = env.SUPABASE_URL || env.NEXT_PUBLIC_SUPABASE_URL;
+  if (explicit) return explicit.trim();
+  const db = env.DATABASE_URL;
+  if (!db) return null;
+  try {
+    const u = new URL(db);
+    if (!/supabase\.(co|com)$/.test(u.hostname)) return null;
+    const ref = decodeURIComponent(u.username).match(/^postgres\.([a-z0-9]+)$/)?.[1] ?? u.hostname.match(/^db\.([a-z0-9]+)\.supabase\.co$/)?.[1];
+    return ref ? `https://${ref}.supabase.co` : null;
+  } catch {
+    return null;
+  }
+}
+
+export function resolveSupabaseKey(env: Record<string, string | undefined> = process.env): string | null {
+  return (env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_SECRET_KEY || "").trim() || null;
+}
+
+export function storageMode(): "supabase" | "disk" | "unconfigured" {
+  if (resolveSupabaseKey()) return resolveSupabaseUrl() ? "supabase" : "unconfigured";
+  // Serverless hosts have no lasting disk, so local storage would lose (or fail to write) every photo.
+  return process.env.VERCEL ? "unconfigured" : "disk";
+}
+
 let backend: Backend | null = null;
 function store(): Backend {
   if (backend) return backend;
-  const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  backend = url && key ? supabaseBackend(url, key, process.env.SUPABASE_BUCKET || "family-media") : disk;
+  const mode = storageMode();
+  if (mode === "unconfigured") {
+    throw new Error(
+      "Photo storage is not set up. Add SUPABASE_SERVICE_ROLE_KEY (your sb_secret_ key) in the Vercel project settings and redeploy.",
+    );
+  }
+  backend =
+    mode === "supabase"
+      ? supabaseBackend(resolveSupabaseUrl()!, resolveSupabaseKey()!, process.env.SUPABASE_BUCKET || "family-media")
+      : disk;
   return backend;
+}
+
+/** Round-trip a tiny file through storage, for the Settings page check. */
+export async function checkStorage(): Promise<{ ok: boolean; mode: string; detail: string }> {
+  const mode = storageMode();
+  try {
+    const s = store();
+    const key = `_health/${randomUUID()}.txt`;
+    await s.put(key, Buffer.from("ok"), "text/plain");
+    const back = await s.get(key);
+    await s.remove([key]);
+    if (back.toString() !== "ok") throw new Error("Read back different content.");
+    return {
+      ok: true,
+      mode,
+      detail: mode === "supabase" ? `Supabase Storage at ${new URL(resolveSupabaseUrl()!).host}` : "local disk",
+    };
+  } catch (e) {
+    return { ok: false, mode, detail: e instanceof Error ? e.message : String(e) };
+  }
 }
 
 export async function saveUpload(file: File) {

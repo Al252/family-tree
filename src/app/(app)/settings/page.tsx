@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { logout } from "@/app/actions/auth";
 import { renameTree } from "@/app/actions/settings";
 import { authEnabled } from "@/lib/session";
+import { checkStorage } from "@/server/storage";
 import { countPeople, getTree } from "@/server/tree";
 
 export const metadata = { title: "Settings" };
@@ -32,6 +33,9 @@ export default function SettingsPage() {
       <Suspense fallback={<p className="text-muted">Loading…</p>}>
         <TreeSettings />
       </Suspense>
+      <Suspense fallback={<section className="card p-6 text-sm text-muted">Checking photo storage…</section>}>
+        <StorageSettings />
+      </Suspense>
       <Suspense fallback={null}>
         <SignInSettings />
       </Suspense>
@@ -56,5 +60,30 @@ async function SignInSettings() {
           </p>
         )}
       </section>
+  );
+}
+
+async function StorageSettings() {
+  await connection();
+  const r = await checkStorage();
+  return (
+    <section className="card p-6">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold">Photo storage</h2>
+        <span
+          className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${r.ok ? "bg-accent/10 text-accent" : "bg-red-50 text-red-700"}`}
+        >
+          {r.ok ? "Working" : "Not working"}
+        </span>
+      </div>
+      <p className="mt-2 text-sm text-muted">{r.ok ? `Photos are saved to ${r.detail}.` : r.detail}</p>
+      {!r.ok && (
+        <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm">
+          <li>In Supabase, open Project Settings › API Keys and copy the secret key (starts with sb_secret_).</li>
+          <li>In Vercel, open the project › Settings › Environment Variables and add SUPABASE_SERVICE_ROLE_KEY with that key.</li>
+          <li>Redeploy from the Deployments tab, then reload this page.</li>
+        </ol>
+      )}
+    </section>
   );
 }

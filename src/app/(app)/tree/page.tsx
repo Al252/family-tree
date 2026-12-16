@@ -6,7 +6,7 @@ import { getTree, loadGraph } from "@/server/tree";
 
 export const metadata = { title: "Tree" };
 
-const VIEWS: TreeView[] = ["ancestors", "descendants", "hourglass"];
+const VIEWS: TreeView[] = ["everyone", "ancestors", "descendants", "hourglass"];
 
 async function TreeContent({ searchParams }: { searchParams: PageProps<"/tree">["searchParams"] }) {
   const sp = await searchParams;
@@ -19,26 +19,26 @@ async function TreeContent({ searchParams }: { searchParams: PageProps<"/tree">[
   const ids = new Set(data.people.map((p) => p.id));
   const graph = new FamilyGraph(data.people, data.families);
   const requested = one(sp.focus);
-  // Default focus: whoever has the most close relatives, a good middle of the tree.
-  const focus =
-    requested && ids.has(requested)
-      ? requested
-      : data.people
-          .map((p) => ({ id: p.id, n: graph.parents(p.id).length + graph.children(p.id).length + graph.partners(p.id).length }))
-          .sort((a, b) => b.n - a.n)[0].id;
-  const view = VIEWS.includes(one(sp.view) as TreeView) ? (one(sp.view) as TreeView) : "hourglass";
+  const focus = requested && ids.has(requested) ? requested : null;
+  // Fallback for focused views: whoever has the most close relatives, a good middle of the tree.
+  const defaultFocus = data.people
+    .map((p) => ({ id: p.id, n: graph.parents(p.id).length + graph.children(p.id).length + graph.partners(p.id).length }))
+    .sort((a, b) => b.n - a.n)[0].id;
+  const asked = one(sp.view) as TreeView;
+  const view: TreeView = VIEWS.includes(asked) ? (asked === "everyone" || focus ? asked : "everyone") : focus ? "hourglass" : "everyone";
   const selected = one(sp.selected);
   const gen = Math.min(10, Math.max(1, Number(one(sp.gen)) || 3));
 
   return (
     <TreeCanvas
-      key={`${data.people.length}-${data.families.length}-${focus}`}
+      key={`${data.people.length}-${data.families.length}-${focus ?? "all"}-${view}`}
       people={data.people}
       families={data.families}
       initialFocus={focus}
       initialView={view}
       initialSelected={selected && ids.has(selected) ? selected : null}
       initialDepth={gen}
+      defaultFocus={defaultFocus}
     />
   );
 }

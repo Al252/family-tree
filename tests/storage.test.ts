@@ -47,3 +47,24 @@ describe("supabaseBackend", () => {
     await expect(b.put("a/b.jpg", Buffer.from("x"), "image/jpeg")).rejects.toThrow(/500/);
   });
 });
+
+describe("resolveSupabaseUrl", async () => {
+  const { resolveSupabaseUrl, resolveSupabaseKey } = await import("@/server/storage");
+  it("prefers explicit settings", () => {
+    expect(resolveSupabaseUrl({ SUPABASE_URL: "https://x.supabase.co" })).toBe("https://x.supabase.co");
+    expect(resolveSupabaseUrl({ NEXT_PUBLIC_SUPABASE_URL: "https://y.supabase.co" })).toBe("https://y.supabase.co");
+  });
+  it("works it out from a Supabase pooler or direct connection string", () => {
+    expect(
+      resolveSupabaseUrl({ DATABASE_URL: "postgresql://postgres.abcd1234:pw@aws-0-eu-west-2.pooler.supabase.com:6543/postgres" }),
+    ).toBe("https://abcd1234.supabase.co");
+    expect(resolveSupabaseUrl({ DATABASE_URL: "postgresql://postgres:pw@db.efgh5678.supabase.co:5432/postgres" })).toBe(
+      "https://efgh5678.supabase.co",
+    );
+    expect(resolveSupabaseUrl({ DATABASE_URL: "postgres://postgres@localhost:5432/x" })).toBeNull();
+  });
+  it("accepts either key name", () => {
+    expect(resolveSupabaseKey({ SUPABASE_SECRET_KEY: " sb_secret_1 " })).toBe("sb_secret_1");
+    expect(resolveSupabaseKey({})).toBeNull();
+  });
+});
