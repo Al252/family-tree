@@ -47,14 +47,14 @@ Open http://localhost:3000. Start with yourself, or go to **Import / export** an
 
 ## Deploying (Vercel + Supabase)
 
-1. **Supabase**: create a project at supabase.com. From **Connect** (top of the dashboard), copy the **Transaction pooler** connection string and put your database password in it. From **Project settings > API**, copy the **Project URL** and the **service_role** secret key.
+1. **Supabase**: create a project at supabase.com. From **Connect** (top of the dashboard), copy the **Transaction pooler** connection string and put your database password in it. Copy the **Project URL** (`https://<project-ref>.supabase.co`, also shown in **Connect**) and, from **Project settings > API Keys**, the **secret key** (`sb_secret_…`; a legacy service_role key also works).
 2. **Vercel**: import this GitHub repo at vercel.com/new (framework: Next.js, settings left as they are) and add these environment variables before the first deploy:
 
    | Name | Value |
    | --- | --- |
    | `DATABASE_URL` | the Transaction pooler connection string |
    | `SUPABASE_URL` | the Project URL |
-   | `SUPABASE_SERVICE_ROLE_KEY` | the service_role key (keep it secret) |
+   | `SUPABASE_SERVICE_ROLE_KEY` | the secret key, `sb_secret_…` (keep it private) |
    | `APP_PASSWORD` | the family password |
    | `SESSION_SECRET` | any long random string |
 

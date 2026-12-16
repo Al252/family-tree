@@ -7,7 +7,7 @@ import sharp from "sharp";
 /**
  * File storage for photos and documents.
  *
- * - With SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY set, files go to a private
+ * - With SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (a secret key, sb_secret_..., or the legacy service_role key) set, files go to a private
  *   Supabase Storage bucket (SUPABASE_BUCKET, default "family-media"). Use this on Vercel.
  * - Otherwise they are written to local disk under UPLOAD_DIR (local development, or a host with a disk).
  */
@@ -47,7 +47,11 @@ const disk: Backend = {
 // ---- Supabase Storage (REST API, no SDK needed) ----
 export function supabaseBackend(url: string, serviceKey: string, bucket: string, fetchImpl: typeof fetch = fetch): Backend {
   const base = url.replace(/\/+$/, "") + "/storage/v1";
-  const headers = { Authorization: `Bearer ${serviceKey}`, apikey: serviceKey };
+  // New-style secret keys (sb_secret_...) are not JWTs and must go only in the apikey header;
+  // legacy service_role JWTs also go in Authorization.
+  const headers: Record<string, string> = serviceKey.startsWith("sb_")
+    ? { apikey: serviceKey }
+    : { Authorization: `Bearer ${serviceKey}`, apikey: serviceKey };
   const objectUrl = (key: string) => `${base}/object/${encodeURIComponent(bucket)}/${key.split("/").map(encodeURIComponent).join("/")}`;
   let bucketReady: Promise<void> | null = null;
 

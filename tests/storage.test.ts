@@ -27,6 +27,20 @@ describe("supabaseBackend", () => {
     expect(JSON.parse(del.init!.body as string)).toEqual({ prefixes: ["ab/x y.jpg"] });
   });
 
+  it("sends new sb_secret keys only in the apikey header", async () => {
+    const seen: Record<string, string>[] = [];
+    const fake = vi.fn(async (_url: string, init?: RequestInit) => {
+      seen.push(init?.headers as Record<string, string>);
+      return new Response("{}", { status: 200 });
+    });
+    const b = supabaseBackend("https://abc.supabase.co", "sb_secret_abc", "m", fake as unknown as typeof fetch);
+    await b.put("a/b.jpg", Buffer.from("x"), "image/jpeg");
+    for (const h of seen) {
+      expect(h.apikey).toBe("sb_secret_abc");
+      expect(h.Authorization).toBeUndefined();
+    }
+  });
+
   it("surfaces upload failures", async () => {
     const fake = vi.fn(async (url: string) => new Response("{}", { status: url.endsWith("/bucket") ? 409 : 500 }));
     const b = supabaseBackend("https://abc.supabase.co", "svc", "m", fake as unknown as typeof fetch);
