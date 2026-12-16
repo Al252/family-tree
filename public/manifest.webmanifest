@@ -1,0 +1,9 @@
+{
+  "name": "Family Tree",
+  "short_name": "Family Tree",
+  "start_url": "/tree",
+  "display": "standalone",
+  "background_color": "#f4f5f2",
+  "theme_color": "#2f6b4f",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

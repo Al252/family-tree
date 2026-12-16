@@ -1,0 +1,41 @@
+import Link from "next/link";
+import { LogoMark, SearchIcon } from "@/components/icons";
+import { NavLinks } from "@/components/NavLinks";
+
+export default function AppLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex min-h-dvh flex-col">
+      <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-line bg-surface px-4 py-3 md:gap-4 md:px-6">
+        <Link href="/tree" className="flex items-center gap-2.5 text-accent">
+          <LogoMark />
+          <span className="hidden font-display text-xl font-semibold text-ink sm:inline">Family Tree</span>
+        </Link>
+        <form action="/people" role="search" className="flex h-10 max-w-[520px] flex-1 items-center gap-2 rounded-[10px] border border-line-strong bg-[#f8f9f7] px-3">
+          <SearchIcon className="text-muted" />
+          <label htmlFor="global-search" className="sr-only">
+            Search people
+          </label>
+          <input
+            id="global-search"
+            name="q"
+            type="search"
+            placeholder="Search people…"
+            className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted"
+          />
+        </form>
+        <Link href="/people/new" className="btn-outline ml-auto hidden sm:inline-flex">
+          Add person
+        </Link>
+      </header>
+      <div className="flex flex-1">
+        <aside className="hidden w-[200px] shrink-0 border-r border-line bg-surface p-3 pt-5 md:block">
+          <NavLinks variant="side" />
+        </aside>
+        <div className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0">{children}</div>
+      </div>
+      <div className="fixed inset-x-0 bottom-0 z-20 md:hidden">
+        <NavLinks variant="bottom" />
+      </div>
+    </div>
+  );
+}
