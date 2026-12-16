@@ -46,7 +46,7 @@ const disk: Backend = {
 
 // ---- Supabase Storage (REST API, no SDK needed) ----
 export function supabaseBackend(url: string, serviceKey: string, bucket: string, fetchImpl: typeof fetch = fetch): Backend {
-  const base = url.replace(/\/+$/, "") + "/storage/v1";
+  const base = (normalizeSupabaseUrl(url) ?? url.replace(/\/+$/, "")) + "/storage/v1";
   // New-style secret keys (sb_secret_...) are not JWTs and must go only in the apikey header;
   // legacy service_role JWTs also go in Authorization.
   const headers: Record<string, string> = serviceKey.startsWith("sb_")
@@ -99,9 +99,25 @@ export function supabaseBackend(url: string, serviceKey: string, bucket: string,
  * Find the Supabase project URL: SUPABASE_URL, the name Vercel's Supabase integration uses,
  * or worked out from a Supabase DATABASE_URL (user "postgres.<ref>" or host "db.<ref>.supabase.co").
  */
+/**
+ * Reduce whatever was pasted ("ref.supabase.co", "https://ref.supabase.co/rest/v1/", with quotes or spaces)
+ * to the bare project origin, e.g. "https://ref.supabase.co". Returns null if it is not a usable URL.
+ */
+export function normalizeSupabaseUrl(raw: string | undefined): string | null {
+  const v = (raw ?? "").trim().replace(/^["']|["']$/g, "").trim();
+  if (!v) return null;
+  try {
+    const u = new URL(/^[a-z]+:\/\//i.test(v) ? v : `https://${v}`);
+    if (!/^https?:$/.test(u.protocol) || !u.hostname.includes(".")) return null;
+    return u.origin;
+  } catch {
+    return null;
+  }
+}
+
 export function resolveSupabaseUrl(env: Record<string, string | undefined> = process.env): string | null {
-  const explicit = env.SUPABASE_URL || env.NEXT_PUBLIC_SUPABASE_URL;
-  if (explicit) return explicit.trim();
+  const explicit = normalizeSupabaseUrl(env.SUPABASE_URL) ?? normalizeSupabaseUrl(env.NEXT_PUBLIC_SUPABASE_URL);
+  if (explicit) return explicit;
   const db = env.DATABASE_URL;
   if (!db) return null;
   try {

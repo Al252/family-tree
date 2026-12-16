@@ -52,6 +52,12 @@ describe("resolveSupabaseUrl", async () => {
   const { resolveSupabaseUrl, resolveSupabaseKey } = await import("@/server/storage");
   it("prefers explicit settings", () => {
     expect(resolveSupabaseUrl({ SUPABASE_URL: "https://x.supabase.co" })).toBe("https://x.supabase.co");
+    expect(resolveSupabaseUrl({ SUPABASE_URL: "https://x.supabase.co/rest/v1/" })).toBe("https://x.supabase.co");
+    expect(resolveSupabaseUrl({ SUPABASE_URL: " x.supabase.co/ " })).toBe("https://x.supabase.co");
+    expect(resolveSupabaseUrl({ SUPABASE_URL: '"https://x.supabase.co/storage/v1"' })).toBe("https://x.supabase.co");
+    expect(
+      resolveSupabaseUrl({ SUPABASE_URL: "not a url", DATABASE_URL: "postgresql://postgres.abc123:pw@aws-0-eu.pooler.supabase.com:6543/postgres" }),
+    ).toBe("https://abc123.supabase.co");
     expect(resolveSupabaseUrl({ NEXT_PUBLIC_SUPABASE_URL: "https://y.supabase.co" })).toBe("https://y.supabase.co");
   });
   it("works it out from a Supabase pooler or direct connection string", () => {
