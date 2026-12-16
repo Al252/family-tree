@@ -1,11 +1,16 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Pool } from "pg";
+import { poolConfig } from "../src/db/connection";
 
 async function main() {
   const url = process.env.DATABASE_URL;
-  if (!url) throw new Error("DATABASE_URL is not set");
-  const pool = new Pool({ connectionString: url });
+  if (!url) {
+    if (process.env.VERCEL) throw new Error("DATABASE_URL is not set in the Vercel project settings.");
+    console.log("DATABASE_URL is not set; skipping migrations.");
+    return;
+  }
+  const pool = new Pool({ ...poolConfig(url), max: 1 });
   await migrate(drizzle(pool), { migrationsFolder: "./drizzle" });
   await pool.end();
   console.log("Migrations applied");

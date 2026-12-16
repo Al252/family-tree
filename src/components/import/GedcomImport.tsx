@@ -11,8 +11,15 @@ export function GedcomImport() {
   const [result, importAction, importing] = useActionState(importGedcom, null);
 
   // The confirm step re-sends the same file, so nothing is stored between steps.
-  const withFile = (action: (fd: FormData) => void) => (fd: FormData) => {
-    if (file) fd.set("file", file);
+  // GEDCOM is plain text and shrinks about 8x when gzipped, which keeps big trees under upload limits.
+  const withFile = (action: (fd: FormData) => void) => async (fd: FormData) => {
+    if (file) {
+      if (typeof CompressionStream !== "undefined") {
+        const gz = await new Response(file.stream().pipeThrough(new CompressionStream("gzip"))).blob();
+        fd.set("file", new File([gz], file.name + ".gz", { type: "application/gzip" }));
+        fd.set("gzip", "1");
+      } else fd.set("file", file);
+    }
     action(fd);
   };
 

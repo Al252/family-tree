@@ -1,5 +1,6 @@
 "use server";
 
+import { gunzipSync } from "node:zlib";
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db, schema } from "@/db";
@@ -28,8 +29,15 @@ export interface ImportPreview {
 async function readFile(fd: FormData): Promise<{ ged: GedFile; name: string } | { error: string }> {
   const file = fd.get("file");
   if (!(file instanceof File) || file.size === 0) return { error: "Choose a .ged file to import." };
-  if (file.size > MAX_BYTES) return { error: "That file is larger than 50 MB." };
-  const text = await file.text();
+  let text: string;
+  if (fd.get("gzip") === "1") {
+    // The browser gzips the file so large trees fit under the hosting upload limit.
+    const raw = gunzipSync(Buffer.from(await file.arrayBuffer()), { maxOutputLength: MAX_BYTES });
+    text = raw.toString("utf8");
+  } else {
+    if (file.size > MAX_BYTES) return { error: "That file is larger than 50 MB." };
+    text = await file.text();
+  }
   if (!/^﻿?\s*0\s+HEAD/m.test(text.slice(0, 2000))) return { error: "That does not look like a GEDCOM file (it should start with 0 HEAD)." };
   return { ged: parseGedcom(text), name: file.name };
 }

@@ -45,13 +45,25 @@ Open http://localhost:3000. Start with yourself, or go to **Import / export** an
 | `npm test` | Unit tests (dates, GEDCOM round-trip, tree layout) |
 | `npm run lint` / `npm run typecheck` | Lint and type checks |
 
-## Deploying
+## Deploying (Vercel + Supabase)
 
-The app needs a Postgres database and somewhere to keep uploaded photos.
+1. **Supabase**: create a project at supabase.com. From **Connect** (top of the dashboard), copy the **Transaction pooler** connection string and put your database password in it. From **Project settings > API**, copy the **Project URL** and the **service_role** secret key.
+2. **Vercel**: import this GitHub repo at vercel.com/new (framework: Next.js, settings left as they are) and add these environment variables before the first deploy:
 
-- **Database**: any Postgres works. On Supabase, use the connection string from Project settings > Database (the pooler URL for serverless hosts) as `DATABASE_URL`, then run `npm run db:migrate` once from your machine. The `pg_trgm` extension is created by the migrations.
-- **Photos**: stored on disk in `UPLOAD_DIR` (see `src/server/storage.ts`). That suits a host with a persistent disk or volume (a VPS, Railway, Fly.io, Render with a disk). Serverless hosts such as Vercel have no lasting disk, so moving storage to Supabase Storage or S3 is the next step before deploying there.
-- **Password**: set `APP_PASSWORD` and a long random `SESSION_SECRET` before the app is reachable from the internet.
+   | Name | Value |
+   | --- | --- |
+   | `DATABASE_URL` | the Transaction pooler connection string |
+   | `SUPABASE_URL` | the Project URL |
+   | `SUPABASE_SERVICE_ROLE_KEY` | the service_role key (keep it secret) |
+   | `APP_PASSWORD` | the family password |
+   | `SESSION_SECRET` | any long random string |
+
+3. Deploy. The build runs the database migrations first (`npm run build` = migrate + `next build`), and the private photo bucket is created on the first upload.
+
+Notes:
+- Vercel limits each request to 4.5 MB. Photos are shrunk in the browser before upload and GEDCOM files are gzipped, so normal use stays well under it; PDFs larger than about 4 MB are refused.
+- Supabase connections use TLS without verifying Supabase's own CA. Set `DATABASE_SSL=verify` to require verification.
+- Any other host works too: without the Supabase variables, photos go to `UPLOAD_DIR` on disk.
 
 ## Project layout
 
