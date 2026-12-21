@@ -248,7 +248,7 @@ export const changeRequests = pgTable(
 );
 
 export const successionKindEnum = pgEnum("succession_kind", ["claim", "election"]);
-export const successionStatusEnum = pgEnum("succession_status", ["voting", "awaiting_heads", "completed", "rejected", "cancelled"]);
+export const successionStatusEnum = pgEnum("succession_status", ["voting", "awaiting_heads", "completed", "rejected", "cancelled", "revoked"]);
 
 /**
  * A change of family head. A claim (one candidate) or an election (several, by vote) ends with the result
@@ -271,6 +271,10 @@ export const successions = pgTable(
     resolvedBy: uuid("resolved_by").references(() => users.id, { onDelete: "set null" }),
     resolvedAt: timestamp("resolved_at", { withTimezone: true }),
     outcome: text("outcome"),
+    /** When a change took effect because nobody answered, who led before, and until when they can take it back. */
+    previousHeadUserId: uuid("previous_head_user_id").references(() => users.id, { onDelete: "set null" }),
+    previousSecondUserId: uuid("previous_second_user_id").references(() => users.id, { onDelete: "set null" }),
+    revocableUntil: timestamp("revocable_until", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("succession_branch_idx").on(t.branchId, t.status)],

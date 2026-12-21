@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
 import { requireUser } from "@/server/auth";
 import { canApproveIn, decideChange, eligibleMembers, gateChange, leadersOf, loadBranches, markAllRead, notify } from "@/server/governance";
-import { cancelSuccession, castVote, claimHeadship, respondToSuccession, startElection } from "@/server/succession";
+import { cancelSuccession, castVote, claimHeadship, respondToSuccession, revokeSuccession, startElection } from "@/server/succession";
 import { branchMembers } from "@/lib/branches";
 import { displayName, getTree } from "@/server/tree";
 
@@ -201,6 +201,12 @@ export async function cancelChangeOfHead(successionId: string): Promise<FamilySt
   const user = await requireUser();
   const tree = await getTree();
   return run(() => cancelSuccession(user, tree.id, successionId));
+}
+
+export async function revokeChangeOfHead(successionId: string): Promise<FamilyState> {
+  const user = await requireUser();
+  const tree = await getTree();
+  return run(() => revokeSuccession(user, tree.id, successionId));
 }
 
 /* ---------- Inbox ---------- */

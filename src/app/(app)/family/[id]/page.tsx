@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { and, desc, eq } from "drizzle-orm";
-import { answerSuccession, callVote, cancelChangeOfHead, claimHead, deleteBranch, setLeader, stepDown, vote } from "@/app/actions/family";
+import { answerSuccession, callVote, cancelChangeOfHead, claimHead, deleteBranch, revokeChangeOfHead, setLeader, stepDown, vote } from "@/app/actions/family";
 import { ConfirmButton } from "@/components/people/ConfirmButton";
 import { ChangeList } from "@/components/family/ChangeList";
 import { LeaderSelect } from "@/components/family/LeaderSelect";
@@ -11,7 +11,7 @@ import { db, schema } from "@/db";
 import { successionMode, tallyVotes } from "@/lib/branches";
 import { requirePageUser } from "@/server/auth";
 import { canApproveIn, eligibleMembers, leadersOf, loadBranches } from "@/server/governance";
-import { WINDOW_DAYS, openSuccession, settleDueSuccessions, successionPool } from "@/server/succession";
+import { REVOKE_DAYS, WINDOW_DAYS, openSuccession, revocableSuccession, settleDueSuccessions, successionPool } from "@/server/succession";
 import { getTree } from "@/server/tree";
 
 export const metadata = { title: "Branch" };
@@ -35,6 +35,8 @@ async function Content({ params }: { params: PageProps<"/family/[id]">["params"]
   const pool = await successionPool(tree.id, b);
   const mode = successionMode(pool.length);
   const succession = await openSuccession(b.id);
+  const revocable = await revocableSuccession(b.id);
+  const canRevoke = !!revocable && (me.role === "owner" || [revocable.previousHeadUserId, revocable.previousSecondUserId].includes(me.id));
   const isHead = b.headUserId === me.id;
   const isSecond = b.secondUserId === me.id;
   const canDecide = await canApproveIn(me, tree.id, b.id);
@@ -135,6 +137,20 @@ async function Content({ params }: { params: PageProps<"/family/[id]">["params"]
 
       <section className="card flex flex-col gap-3 p-6">
         <h2 className="text-lg font-semibold">Change of head</h2>
+        {revocable && (
+          <div className="flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+            <p>
+              <span className="font-semibold">{userName(revocable.candidateUserId)}</span> took over on {fmt(revocable.resolvedAt)} because nobody
+              answered within {WINDOW_DAYS} days. {revocable.previousHeadUserId ? userName(revocable.previousHeadUserId) : "The previous head"}
+              {revocable.previousSecondUserId ? ` or ${userName(revocable.previousSecondUserId)}` : ""} can revoke it until {fmt(revocable.revocableUntil)}.
+            </p>
+            {canRevoke && (
+              <div>
+                <RunButton action={revokeChangeOfHead.bind(null, revocable.id)} label="Revoke and take back control" className="btn-primary" />
+              </div>
+            )}
+          </div>
+        )}
         {succession ? (
           <div className="flex flex-col gap-3 rounded-xl border border-line p-4">
             {succession.status === "voting" ? (
@@ -165,7 +181,7 @@ async function Content({ params }: { params: PageProps<"/family/[id]">["params"]
                 )}
                 <p className="text-xs text-muted">
                   The winner is then put to the current head and second, who have {WINDOW_DAYS} days to accept or reject it. If neither answers,
-                  the winner takes over.
+                  the winner takes over, and they have {REVOKE_DAYS} more days to revoke it.
                 </p>
               </>
             ) : (
@@ -173,7 +189,8 @@ async function Content({ params }: { params: PageProps<"/family/[id]">["params"]
                 <p className="text-sm">
                   <span className="font-semibold">{userName(succession.candidateUserId)}</span>{" "}
                   {succession.kind === "claim" ? "put themselves forward" : "won the vote"} to become head. It takes effect on{" "}
-                  {fmt(succession.objectionEndsAt)} unless the current head or second rejects it.
+                  {fmt(succession.objectionEndsAt)} unless the current head or second rejects it. After that, they have {REVOKE_DAYS} more days to
+                  revoke it.
                 </p>
                 {(leadersOf(b).includes(me.id) || me.role === "owner") && (
                   <div className="flex flex-wrap gap-2">
@@ -194,7 +211,8 @@ async function Content({ params }: { params: PageProps<"/family/[id]">["params"]
             <p className="text-sm text-muted">
               If the head and second can’t be reached, the family can choose someone else. With only one other person able to lead, they can
               put themselves forward; with more, anyone can call a vote. Either way the current head and second are told and have{" "}
-              {WINDOW_DAYS} days to reject it, after which it takes effect.
+              {WINDOW_DAYS} days to reject it, after which it takes effect. They then have {REVOKE_DAYS} more days to revoke it and take back
+              control.
             </p>
             {inPool && mode === "claim" && (
               <div>

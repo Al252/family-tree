@@ -33,11 +33,15 @@ const { branches, changeRequests, notifications, users } = schema;
 
 export type BranchWithMembers = Branch & { members: Set<string> };
 
-export const loadBranches = cache(async (treeId: string): Promise<{ list: BranchWithMembers[]; graph: FamilyGraph }> => {
+/** Branches with their members, read fresh. Use this where branch leaders may just have changed. */
+export async function loadBranchesFresh(treeId: string): Promise<{ list: BranchWithMembers[]; graph: FamilyGraph }> {
   const [rows, data] = await Promise.all([db.select().from(branches).where(eq(branches.treeId, treeId)), loadGraph(treeId)]);
   const graph = new FamilyGraph(data.people, data.families);
   return { list: rows.map((b) => ({ ...b, members: branchMembers(graph, b.rootPersonId) })), graph };
-});
+}
+
+/** The same, once per request. Pages settle due successions before their first read, so this is current. */
+export const loadBranches = cache(loadBranchesFresh);
 
 export function leadersOf(b: Pick<Branch, "headUserId" | "secondUserId">) {
   return [b.headUserId, b.secondUserId].filter((x): x is string => !!x);
