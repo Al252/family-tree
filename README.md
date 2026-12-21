@@ -12,7 +12,7 @@ Built with Next.js 16 (App Router, TypeScript), PostgreSQL with Drizzle ORM, and
 - **Profiles and photos**: life events, family links, photo and PDF upload with thumbnails, profile photo.
 - **Search**: fuzzy name search (handles misspellings) using Postgres trigrams.
 - **GEDCOM**: import 5.5.1 / 7.0 files with a preview, warnings and duplicate matching; export the whole tree as GEDCOM 5.5.1; full JSON backup.
-- **Privacy**: optional shared family password (`APP_PASSWORD`) protects every page, API route and server action.
+- **Accounts**: everyone signs in with their own email and password. The first person to sign up becomes the owner. Owners invite family members with one-time links (as owner, editor or viewer), change or remove access, and make password reset links (there is no email service, so links are shared by hand). Viewers can browse and export but not change anything. Every page, data route and server action checks the account.
 
 ## Run it locally
 
@@ -55,8 +55,8 @@ Open http://localhost:3000. Start with yourself, or go to **Import / export** an
    | `DATABASE_URL` | the Transaction pooler connection string |
    | `SUPABASE_URL` | the Project URL |
    | `SUPABASE_SERVICE_ROLE_KEY` | the secret key, `sb_secret_…` (keep it private) |
-   | `APP_PASSWORD` | the family password |
-   | `SESSION_SECRET` | any long random string |
+   | `APP_PASSWORD` | optional family password: needed to set up the first (owner) account, and while set, anyone who knows it can create an editor account. Remove it once everyone has joined to allow invite links only |
+   | `SESSION_SECRET` | any long random string (changing it signs everyone out) |
 
 3. Deploy. The build runs the database migrations first (`npm run build` = migrate + `next build`), and the private photo bucket is created on the first upload.
 

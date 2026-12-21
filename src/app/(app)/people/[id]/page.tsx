@@ -15,6 +15,7 @@ import { ConfirmButton } from "@/components/people/ConfirmButton";
 import { PhotoUpload } from "@/components/people/PhotoUpload";
 import { inferLiving } from "@/lib/dates";
 import { FamilyGraph } from "@/lib/tree-layout";
+import { hasRole, requirePageUser } from "@/server/auth";
 import { displayName, getPersonDetail, getTree, loadGraph, mediaUrl } from "@/server/tree";
 
 const EVENT_LABELS: Record<string, string> = {
@@ -37,6 +38,7 @@ async function ProfileContent({ params }: { params: PageProps<"/people/[id]">["p
   const detail = await getPersonDetail(id);
   if (!detail) notFound();
   const { person, events, photos } = detail;
+  const canEdit = hasRole(await requirePageUser(), "editor");
   const tree = await getTree();
   const data = await loadGraph(tree.id);
   const graph = new FamilyGraph(data.people, data.families);
@@ -79,9 +81,11 @@ async function ProfileContent({ params }: { params: PageProps<"/people/[id]">["p
           <p className="mt-1 text-sm text-muted">{living ? "Living" : "Deceased"}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link href={`/people/${id}/edit`} className="btn-primary">
-            Edit
-          </Link>
+          {canEdit && (
+            <Link href={`/people/${id}/edit`} className="btn-primary">
+              Edit
+            </Link>
+          )}
           <Link href={`/tree?focus=${id}`} className="btn-secondary">
             Tree
           </Link>
@@ -108,7 +112,12 @@ async function ProfileContent({ params }: { params: PageProps<"/people/[id]">["p
               </ol>
             ) : (
               <p className="mt-3 text-sm text-muted">
-                No dates or places yet. <Link className="link" href={`/people/${id}/edit`}>Add them</Link>.
+                No dates or places yet.{" "}
+                {canEdit && (
+                  <>
+                    <Link className="link" href={`/people/${id}/edit`}>Add them</Link>.
+                  </>
+                )}
               </p>
             )}
             {person.notes && (
@@ -135,7 +144,7 @@ async function ProfileContent({ params }: { params: PageProps<"/people/[id]">["p
                       )}
                     </a>
                     {m.caption && <p className="text-xs text-ink-2">{m.caption}</p>}
-                    <div className="flex flex-wrap gap-2 text-xs">
+                    {canEdit && <div className="flex flex-wrap gap-2 text-xs">
                       {m.mimeType.startsWith("image/") && person.profileMediaId !== m.id && (
                         <form action={setProfilePhoto.bind(null, id, m.id)}>
                           <button className="link">Use as profile photo</button>
@@ -143,14 +152,18 @@ async function ProfileContent({ params }: { params: PageProps<"/people/[id]">["p
                       )}
                       {person.profileMediaId === m.id && <span className="text-muted">Profile photo</span>}
                       <ConfirmButton action={deleteMedia.bind(null, m.id)} label="Delete" className="text-danger hover:underline" prompt="Delete?" confirmLabel="Delete" />
-                    </div>
+                    </div>}
                   </li>
                 ))}
               </ul>
             )}
-            <div className="mt-4">
-              <PhotoUpload action={uploadPhotos.bind(null, id)} />
-            </div>
+            {canEdit ? (
+              <div className="mt-4">
+                <PhotoUpload action={uploadPhotos.bind(null, id)} />
+              </div>
+            ) : (
+              !photos.length && <p className="mt-3 text-sm text-muted">No photos yet.</p>
+            )}
           </section>
         </div>
 
@@ -168,7 +181,7 @@ async function ProfileContent({ params }: { params: PageProps<"/people/[id]">["p
                     <PersonLink key={p} pid={p} />
                   ))}
                   {!f.partner1Id && !f.partner2Id && <p className="p-2 text-sm text-muted">Parents unknown</p>}
-                  <div className="px-2">
+                  {canEdit && <div className="px-2">
                     <ConfirmButton
                       action={removeParentLink.bind(null, f.id, id)}
                       label="Unlink from these parents"
@@ -176,13 +189,13 @@ async function ProfileContent({ params }: { params: PageProps<"/people/[id]">["p
                       prompt="Unlink?"
                       confirmLabel="Unlink"
                     />
-                  </div>
+                  </div>}
                 </div>
               ))
             ) : (
               <p className="p-2 text-sm text-muted">None added</p>
             )}
-            {parentFams.every((f) => !f.partner1Id || !f.partner2Id) && (
+            {canEdit && parentFams.every((f) => !f.partner1Id || !f.partner2Id) && (
               <Link href={`/people/new?relation=parent&of=${id}`} className="link mt-1 block px-2 text-sm">
                 + Add parent
               </Link>
@@ -201,7 +214,7 @@ async function ProfileContent({ params }: { params: PageProps<"/people/[id]">["p
                       ))}
                     </div>
                   )}
-                  <div className="flex flex-wrap gap-3 px-2 pt-1 text-xs">
+                  {canEdit && <div className="flex flex-wrap gap-3 px-2 pt-1 text-xs">
                     <Link className="link" href={`/people/new?relation=child&of=${id}`}>
                       + Add child
                     </Link>
@@ -214,11 +227,11 @@ async function ProfileContent({ params }: { params: PageProps<"/people/[id]">["p
                         confirmLabel="Unlink"
                       />
                     )}
-                  </div>
+                  </div>}
                 </div>
               );
             })}
-            <div className="mt-2 flex flex-wrap gap-4 px-2 text-sm">
+            {canEdit && <div className="mt-2 flex flex-wrap gap-4 px-2 text-sm">
               <Link href={`/people/new?relation=partner&of=${id}`} className="link">
                 + Add partner
               </Link>
@@ -227,24 +240,26 @@ async function ProfileContent({ params }: { params: PageProps<"/people/[id]">["p
                   + Add child
                 </Link>
               )}
-            </div>
+            </div>}
 
             <h3 className="mt-5 text-xs font-semibold tracking-wide text-muted uppercase">Siblings</h3>
             {graph.siblings(id).map((s) => (
               <PersonLink key={s} pid={s} />
             ))}
-            <Link href={`/people/new?relation=sibling&of=${id}`} className="link mt-1 block px-2 text-sm">
-              + Add sibling
-            </Link>
+            {canEdit && (
+              <Link href={`/people/new?relation=sibling&of=${id}`} className="link mt-1 block px-2 text-sm">
+                + Add sibling
+              </Link>
+            )}
           </section>
 
-          <section className="card p-5">
+          {canEdit && <section className="card p-5">
             <h2 className="text-sm font-semibold">Delete {name}</h2>
             <p className="mt-1 text-sm text-muted">Removes this person, their events and links. Their relatives stay in the tree.</p>
             <div className="mt-3">
               <ConfirmButton action={deletePerson.bind(null, id)} label="Delete person" prompt="Delete for good?" confirmLabel="Delete" />
             </div>
-          </section>
+          </section>}
         </aside>
       </div>
     </div>

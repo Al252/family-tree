@@ -1,4 +1,6 @@
 import { Suspense } from "react";
+import { ViewOnlyNotice } from "@/components/account/ViewOnly";
+import { hasRole, requirePageUser } from "@/server/auth";
 import { notFound } from "next/navigation";
 import { updatePerson } from "@/app/actions/people";
 import { PersonForm } from "@/components/people/PersonForm";
@@ -7,6 +9,7 @@ import { displayName, getPersonDetail } from "@/server/tree";
 export const metadata = { title: "Edit person" };
 
 async function EditContent({ params }: { params: PageProps<"/people/[id]/edit">["params"] }) {
+  if (!hasRole(await requirePageUser(), "editor")) return <ViewOnlyNotice />;
   const { id } = await params;
   const detail = await getPersonDetail(id);
   if (!detail) notFound();

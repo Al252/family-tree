@@ -5,7 +5,7 @@ import { getTree } from "@/server/tree";
 
 export async function GET() {
   try {
-    await requireUser();
+    await requireUser("viewer");
   } catch {
     return new Response("Not signed in", { status: 401 });
   }

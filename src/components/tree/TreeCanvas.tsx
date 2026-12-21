@@ -25,6 +25,8 @@ interface Props {
   initialSelected: string | null;
   initialDepth: number;
   defaultFocus: string;
+  /** Viewers see no add or edit controls. */
+  canEdit?: boolean;
 }
 
 const VIEWS: { id: TreeView; label: string; hint: string }[] = [
@@ -39,7 +41,7 @@ const MAX_K = 2;
 const clampK = (k: number) => Math.min(MAX_K, Math.max(MIN_K, k));
 const fold = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
-export function TreeCanvas({ people, families, initialFocus, initialView, initialSelected, initialDepth, defaultFocus }: Props) {
+export function TreeCanvas({ people, families, initialFocus, initialView, initialSelected, initialDepth, defaultFocus, canEdit = true }: Props) {
   const graph = useMemo(() => new FamilyGraph(people, families), [people, families]);
   const byId = useMemo(() => new Map(people.map((p) => [p.id, p])), [people]);
 
@@ -412,6 +414,7 @@ export function TreeCanvas({ people, families, initialFocus, initialView, initia
           onFocus={(id) => showFocused(id, "hourglass")}
           sheetOpen={sheetOpen}
           onClose={() => setSelected(null)}
+          canEdit={canEdit}
         />
       )}
     </div>
@@ -512,6 +515,7 @@ function PersonPanel({
   onFocus,
   onClose,
   sheetOpen,
+  canEdit,
 }: {
   person: CanvasPerson;
   graph: FamilyGraph;
@@ -521,6 +525,7 @@ function PersonPanel({
   onFocus: (id: string) => void;
   onClose: () => void;
   sheetOpen: boolean;
+  canEdit: boolean;
 }) {
   const rel = focusId && person.id !== focusId ? relationshipLabel(graph, focusId, person.id) : null;
   const groups: [string, string[]][] = [
@@ -563,14 +568,14 @@ function PersonPanel({
           <button type="button" onClick={() => onFocus(person.id)} className="btn-secondary">
             Centre tree here
           </button>
-        ) : (
+        ) : canEdit ? (
           <Link href={`/people/${person.id}/edit`} className="btn-secondary">
             Edit
           </Link>
-        )}
+        ) : null}
       </div>
 
-      <div className="mt-5">
+      {canEdit && <div className="mt-5">
         <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted uppercase">Add a relative</h3>
         <div className="grid grid-cols-4 gap-1.5">
           {[
@@ -584,7 +589,7 @@ function PersonPanel({
             </Link>
           ))}
         </div>
-      </div>
+      </div>}
 
       {groups.some(([, ids]) => ids.length) && (
         <dl className="mt-5 flex flex-col gap-3 border-t border-line pt-4 text-sm">

@@ -1,13 +1,19 @@
 import "server-only";
 import { asc, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { requirePageUser } from "@/server/auth";
 import { inferLiving, lifeSpanLabel } from "@/lib/dates";
 import type { TreeFamily, TreePerson } from "@/lib/tree-layout";
 
 const { trees, people, families, familyChildren, events, media, mediaPeople } = schema;
 
-/** The app holds one family tree for now; it is created on first use. */
+/**
+ * The app holds one family tree for now; it is created on first use.
+ * Every read of family data starts here, so this is also where pages check the visitor is a
+ * current member (the proxy only checks the cookie's signature, not that the account still exists).
+ */
 export async function getTree() {
+  await requirePageUser();
   const [existing] = await db.select().from(trees).orderBy(asc(trees.createdAt)).limit(1);
   if (existing) return existing;
   const [created] = await db.insert(trees).values({ name: "Our family tree" }).returning();
@@ -92,6 +98,7 @@ export async function loadGraph(treeId: string): Promise<GraphData> {
 }
 
 export async function getPersonDetail(id: string) {
+  await requirePageUser();
   const [person] = await db.select().from(people).where(eq(people.id, id));
   if (!person) return null;
   const [evts, photos] = await Promise.all([

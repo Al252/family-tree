@@ -156,3 +156,43 @@ export type Family = typeof families.$inferSelect;
 export type FamilyChild = typeof familyChildren.$inferSelect;
 export type EventRow = typeof events.$inferSelect;
 export type Media = typeof media.$inferSelect;
+
+export const userRoleEnum = pgEnum("user_role", ["owner", "editor", "viewer"]);
+export const accountTokenKindEnum = pgEnum("account_token_kind", ["invite", "reset"]);
+
+export const users = pgTable("users", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  /** Stored lower-case; unique. */
+  email: text("email").notNull().unique(),
+  name: text("name").notNull(),
+  passwordHash: text("password_hash").notNull(),
+  role: userRoleEnum("role").notNull().default("editor"),
+  /** Bumped to sign the user out everywhere (password change, removal of access). */
+  sessionVersion: integer("session_version").notNull().default(1),
+  lastSignInAt: timestamp("last_sign_in_at", { withTimezone: true }),
+  ...timestamps,
+});
+
+/** One-time links: invitations to join, and password resets made by the owner. Only a hash of the token is kept. */
+export const accountTokens = pgTable(
+  "account_tokens",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tokenHash: text("token_hash").notNull().unique(),
+    kind: accountTokenKindEnum("kind").notNull(),
+    /** Role given to whoever accepts an invite. */
+    role: userRoleEnum("role"),
+    /** For resets: whose password. */
+    userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+    note: text("note"),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("account_tokens_user_idx").on(t.userId)],
+);
+
+export type User = typeof users.$inferSelect;
+export type UserRole = (typeof userRoleEnum.enumValues)[number];
+export type AccountToken = typeof accountTokens.$inferSelect;

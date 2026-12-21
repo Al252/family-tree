@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { Suspense } from "react";
+import { hasRole, requirePageUser } from "@/server/auth";
 import { LogoMark, SearchIcon } from "@/components/icons";
 import { NavLinks } from "@/components/NavLinks";
 
@@ -23,9 +25,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted"
           />
         </form>
-        <Link href="/people/new" className="btn-outline ml-auto hidden sm:inline-flex">
-          Add person
-        </Link>
+        <Suspense fallback={<div className="ml-auto" />}>
+          <HeaderActions />
+        </Suspense>
       </header>
       <div className="flex flex-1">
         <aside className="hidden w-[200px] shrink-0 border-r border-line bg-surface p-3 pt-5 md:block">
@@ -36,6 +38,34 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <div className="fixed inset-x-0 bottom-0 z-20 md:hidden">
         <NavLinks variant="bottom" />
       </div>
+    </div>
+  );
+}
+
+/** "Add person" for editors, and who is signed in. Reads the session, so it streams in. */
+async function HeaderActions() {
+  const me = await requirePageUser();
+  const initials = me.name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join("");
+  return (
+    <div className="ml-auto flex items-center gap-3">
+      {hasRole(me, "editor") && (
+        <Link href="/people/new" className="btn-outline hidden sm:inline-flex">
+          Add person
+        </Link>
+      )}
+      <Link
+        href="/settings"
+        title={`Signed in as ${me.name}`}
+        aria-label={`Your account (${me.name})`}
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-soft text-sm font-semibold text-accent-strong hover:ring-2 hover:ring-accent/30"
+      >
+        {initials || "?"}
+      </Link>
     </div>
   );
 }

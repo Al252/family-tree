@@ -1,4 +1,6 @@
 import { Suspense } from "react";
+import { ViewOnlyNotice } from "@/components/account/ViewOnly";
+import { hasRole, requirePageUser } from "@/server/auth";
 import { notFound } from "next/navigation";
 import { createPerson } from "@/app/actions/people";
 import { EMPTY_PERSON, PersonForm } from "@/components/people/PersonForm";
@@ -16,6 +18,7 @@ const TITLES: Record<Relation, string> = {
 };
 
 async function NewPersonContent({ searchParams }: { searchParams: PageProps<"/people/new">["searchParams"] }) {
+  if (!hasRole(await requirePageUser(), "editor")) return <ViewOnlyNotice />;
   const sp = await searchParams;
   const relation = typeof sp.relation === "string" && RELATIONS.includes(sp.relation as Relation) ? (sp.relation as Relation) : null;
   const of = typeof sp.of === "string" ? sp.of : null;

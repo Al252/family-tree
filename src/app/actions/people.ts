@@ -240,7 +240,7 @@ export async function updateCaption(mediaId: string, fd: FormData) {
 
 /** Ids of families where the person is a partner, with the other partner's id, for the "add child with…" picker. */
 export async function partnerFamiliesOf(personId: string) {
-  await requireUser();
+  await requireUser("viewer");
   return db
     .select({ id: families.id, partner1Id: families.partner1Id, partner2Id: families.partner2Id })
     .from(families)

@@ -5,7 +5,7 @@ import { readStored } from "@/server/storage";
 
 export async function GET(request: Request, ctx: { params: Promise<{ id: string }> }) {
   try {
-    await requireUser();
+    await requireUser("viewer");
   } catch {
     return new Response("Not signed in", { status: 401 });
   }
