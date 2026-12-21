@@ -15,7 +15,14 @@ import { ConfirmButton } from "@/components/people/ConfirmButton";
 import { PhotoUpload } from "@/components/people/PhotoUpload";
 import { inferLiving } from "@/lib/dates";
 import { FamilyGraph } from "@/lib/tree-layout";
+import { eq, inArray } from "drizzle-orm";
+import { linkMe } from "@/app/actions/family";
+import { ChangeList } from "@/components/family/ChangeList";
+import { RunButton } from "@/components/family/RunButton";
+import { db, schema } from "@/db";
+import { branchesContaining } from "@/lib/branches";
 import { hasRole, requirePageUser } from "@/server/auth";
+import { canApproveIn, canEditDirectly, governingBranch, loadBranches, pendingForPerson } from "@/server/governance";
 import { displayName, getPersonDetail, getTree, loadGraph, mediaUrl } from "@/server/tree";
 
 const EVENT_LABELS: Record<string, string> = {
@@ -33,14 +40,34 @@ const EVENT_LABELS: Record<string, string> = {
   divorce: "Divorced",
 };
 
-async function ProfileContent({ params }: { params: PageProps<"/people/[id]">["params"] }) {
+async function ProfileContent({
+  params,
+  searchParams,
+}: {
+  params: PageProps<"/people/[id]">["params"];
+  searchParams: PageProps<"/people/[id]">["searchParams"];
+}) {
   const { id } = await params;
+  const sp = await searchParams;
   const detail = await getPersonDetail(id);
   if (!detail) notFound();
   const { person, events, photos } = detail;
-  const canEdit = hasRole(await requirePageUser(), "editor");
+  const me = await requirePageUser();
+  const canEdit = hasRole(me, "editor");
   const tree = await getTree();
   const data = await loadGraph(tree.id);
+  const { list: branchList } = await loadBranches(tree.id);
+  const governing = await governingBranch(tree.id, id);
+  const direct = await canEditDirectly(me, tree.id, id, { selfEdit: true });
+  const canDecideHere = governing ? await canApproveIn(me, tree.id, governing.id) : false;
+  const pending = await pendingForPerson(id);
+  const visiblePending = canDecideHere ? pending : pending.filter((r) => r.cr.requestedBy === me.id);
+  const [linkedAccount] = await db.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).where(eq(schema.users.personId, id));
+  const leaderIds = governing ? [governing.headUserId, governing.secondUserId].filter((x): x is string => !!x) : [];
+  const leaderNames = leaderIds.length
+    ? (await db.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).where(inArray(schema.users.id, leaderIds))).map((u) => u.name)
+    : [];
+  const innermost = branchesContaining(branchList, id)[0];
   const graph = new FamilyGraph(data.people, data.families);
   const byId = new Map(data.people.map((p) => [p.id, p]));
   const name = displayName(person);
@@ -73,12 +100,31 @@ async function ProfileContent({ params }: { params: PageProps<"/people/[id]">["p
       <Link href={`/tree?focus=${id}`} className="link text-sm">
         ← Show in tree
       </Link>
+      {sp.pending === "1" && (
+        <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          Sent for approval{leaderNames.length ? ` to ${leaderNames.join(" and ")}` : ""}. It will show here once it’s approved.
+        </p>
+      )}
       <header className="flex flex-col gap-4 sm:flex-row sm:items-center">
         <Avatar name={name} photoUrl={photoUrl} size={88} tone="solid" />
         <div className="min-w-0 flex-1">
           <h1 className="font-display text-3xl font-semibold break-words">{name}</h1>
           {otherNames.length > 0 && <p className="mt-1 text-sm text-muted">{otherNames.join(" · ")}</p>}
-          <p className="mt-1 text-sm text-muted">{living ? "Living" : "Deceased"}</p>
+          <p className="mt-1 text-sm text-muted">
+            {living ? "Living" : "Deceased"}
+            {linkedAccount && <> · {linkedAccount.id === me.id ? "This is you" : `${linkedAccount.name}’s account`}</>}
+            {innermost && (
+              <>
+                {" · "}
+                <Link className="link" href={`/family/${innermost.id}`}>
+                  {byId.get(innermost.rootPersonId)?.name ?? "A"} branch
+                </Link>
+              </>
+            )}
+          </p>
+          {canEdit && !direct && leaderNames.length > 0 && (
+            <p className="mt-1 text-xs text-muted">Your changes to this person are sent to {leaderNames.join(" or ")} for approval.</p>
+          )}
         </div>
         <div className="flex flex-wrap gap-2">
           {canEdit && (
@@ -89,8 +135,16 @@ async function ProfileContent({ params }: { params: PageProps<"/people/[id]">["p
           <Link href={`/tree?focus=${id}`} className="btn-secondary">
             Tree
           </Link>
+          {!me.personId && !linkedAccount && <RunButton action={linkMe.bind(null, id)} label="This is me" className="btn-outline" />}
         </div>
       </header>
+
+      {visiblePending.length > 0 && (
+        <section className="card p-5 md:p-6">
+          <h2 className="text-lg font-semibold">Waiting for approval</h2>
+          <ChangeList items={visiblePending} canDecide={canDecideHere} meId={me.id} />
+        </section>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="flex flex-col gap-6">
@@ -270,7 +324,7 @@ export default function PersonPage(props: PageProps<"/people/[id]">) {
   return (
     <main className="mx-auto w-full max-w-6xl p-4 md:p-8">
       <Suspense fallback={<p className="text-muted">Loading…</p>}>
-        <ProfileContent params={props.params} />
+        <ProfileContent params={props.params} searchParams={props.searchParams} />
       </Suspense>
     </main>
   );

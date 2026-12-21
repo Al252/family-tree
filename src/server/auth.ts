@@ -26,7 +26,7 @@ export function hasRole(user: Pick<User, "role"> | null | undefined, min: UserRo
   return !!user && RANK[user.role] >= RANK[min];
 }
 
-export type SessionUser = Pick<User, "id" | "email" | "name" | "role" | "sessionVersion">;
+export type SessionUser = Pick<User, "id" | "email" | "name" | "role" | "sessionVersion" | "personId">;
 
 /** The signed-in user, or null. Checked against the database once per request. */
 export const currentUser = cache(async (): Promise<SessionUser | null> => {
@@ -36,7 +36,7 @@ export const currentUser = cache(async (): Promise<SessionUser | null> => {
   const claims = await verifySessionToken(store.get(SESSION_COOKIE)?.value);
   if (!claims) return null;
   const [user] = await db
-    .select({ id: schema.users.id, email: schema.users.email, name: schema.users.name, role: schema.users.role, sessionVersion: schema.users.sessionVersion })
+    .select({ id: schema.users.id, email: schema.users.email, name: schema.users.name, role: schema.users.role, sessionVersion: schema.users.sessionVersion, personId: schema.users.personId })
     .from(schema.users)
     .where(eq(schema.users.id, claims.userId));
   if (!user || user.sessionVersion !== claims.version) return null;

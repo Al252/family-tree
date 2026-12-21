@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { asc, eq, and, isNull, gt } from "drizzle-orm";
@@ -90,6 +91,15 @@ async function AccountSettings() {
         </span>
       </div>
       <ProfileForm name={me.name} email={me.email} />
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5 text-sm">
+        <span>
+          <span className="font-semibold">You on the tree: </span>
+          {me.personId ? "linked" : <span className="text-muted">not linked yet</span>}
+        </span>
+        <Link href="/me" className="btn-secondary">
+          {me.personId ? "View" : "Find yourself"}
+        </Link>
+      </div>
       <div className="border-t border-line pt-5">
         <h3 className="mb-3 text-sm font-semibold">Password</h3>
         <PasswordForm />

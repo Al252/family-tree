@@ -41,9 +41,11 @@ interface Props {
   /** Families of the anchor person, to choose which partner a new child belongs to. */
   familyChoices?: { id: string; label: string }[];
   cancelHref: string;
+  /** Shown above the buttons, e.g. a "This is me" checkbox. */
+  extra?: React.ReactNode;
 }
 
-export function PersonForm({ action, initial, submitLabel, hidden, existing, familyChoices, cancelHref }: Props) {
+export function PersonForm({ action, initial, submitLabel, hidden, existing, familyChoices, cancelHref, extra }: Props) {
   const [state, formAction, pending] = useActionState(action, {});
   const [mode, setMode] = useState<"new" | "existing">("new");
   const [deceased, setDeceased] = useState(initial.living === "no" || !!initial.deathDate || !!initial.deathPlace);
@@ -197,6 +199,7 @@ export function PersonForm({ action, initial, submitLabel, hidden, existing, fam
         </>
       )}
 
+      {extra}
       <div className="flex gap-3">
         <button type="submit" className="btn-primary" disabled={pending}>
           {pending ? "Saving…" : submitLabel}

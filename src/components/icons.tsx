@@ -59,3 +59,9 @@ export const TrashIcon = (p: P) => (
 export const LogoMark = (p: P) => (
   <svg {...base({ size: 28, strokeWidth: 1.8, ...p })}><circle cx="12" cy="5" r="2.5" /><circle cx="5" cy="19" r="2.5" /><circle cx="19" cy="19" r="2.5" /><path d="M12 7.5v5M5 16.5v-4h14v4" /></svg>
 );
+export const CrownIcon = (p: P) => (
+  <svg {...base(p)}><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5L3 8z" /></svg>
+);
+export const BellIcon = (p: P) => (
+  <svg {...base(p)}><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8" /><path d="M10.3 20a1.9 1.9 0 0 0 3.4 0" /></svg>
+);

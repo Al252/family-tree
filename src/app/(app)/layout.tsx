@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { hasRole, requirePageUser } from "@/server/auth";
-import { LogoMark, SearchIcon } from "@/components/icons";
+import { BellIcon, LogoMark, SearchIcon } from "@/components/icons";
+import { unreadCount } from "@/server/governance";
 import { NavLinks } from "@/components/NavLinks";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
@@ -58,6 +59,7 @@ async function HeaderActions() {
           Add person
         </Link>
       )}
+      <InboxLink userId={me.id} />
       <Link
         href="/settings"
         title={`Signed in as ${me.name}`}
@@ -67,5 +69,23 @@ async function HeaderActions() {
         {initials || "?"}
       </Link>
     </div>
+  );
+}
+
+async function InboxLink({ userId }: { userId: string }) {
+  const n = await unreadCount(userId);
+  return (
+    <Link
+      href="/inbox"
+      aria-label={n ? `Inbox, ${n} unread` : "Inbox"}
+      className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-ink-2 hover:bg-ground"
+    >
+      <BellIcon size={20} />
+      {n > 0 && (
+        <span className="absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-semibold text-white">
+          {n > 9 ? "9+" : n}
+        </span>
+      )}
+    </Link>
   );
 }

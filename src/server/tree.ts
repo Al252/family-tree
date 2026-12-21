@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { asc, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requirePageUser } from "@/server/auth";
@@ -51,7 +52,7 @@ export interface GraphData {
 }
 
 /** Everything the tree view needs, in one round of queries. Fine for trees up to a few thousand people. */
-export async function loadGraph(treeId: string): Promise<GraphData> {
+export const loadGraph = cache(async (treeId: string): Promise<GraphData> => {
   const [ppl, fams, kids, vitals] = await Promise.all([
     db.select().from(people).where(eq(people.treeId, treeId)),
     db.select().from(families).where(eq(families.treeId, treeId)),
@@ -95,7 +96,7 @@ export async function loadGraph(treeId: string): Promise<GraphData> {
         .map((c) => c.id),
     })),
   };
-}
+});
 
 export async function getPersonDetail(id: string) {
   await requirePageUser();

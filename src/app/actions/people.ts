@@ -4,14 +4,20 @@ import { and, eq, or } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
-import { parseFuzzyDate } from "@/lib/dates";
 import { requireUser } from "@/server/auth";
-import { getTree } from "@/server/tree";
-import { RELATIONS, link, pruneFamilies, unlinkChild, unlinkPartner, type Relation } from "@/server/relations";
-import { deleteStored, saveUpload } from "@/server/storage";
+import { gateChange } from "@/server/governance";
+import { fieldsFromForm, readPerson, validatePerson } from "@/server/mutations";
+import { RELATIONS, type Relation } from "@/server/relations";
+import { saveUpload } from "@/server/storage";
+import { displayName, getTree } from "@/server/tree";
 
-const { people, events, families, familyChildren, media, mediaPeople } = schema;
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+/**
+ * Tree edits. Each one goes through gateChange: it applies at once when the user may make it,
+ * or waits for the family head of the person's branch to approve it.
+ * Adding photos, captions, tags and profile photos always applies at once.
+ */
+
+const { people, families, media, mediaPeople } = schema;
 
 export interface FormState {
   error?: string;
@@ -23,155 +29,117 @@ const str = (fd: FormData, k: string) => {
 };
 const opt = (fd: FormData, k: string) => str(fd, k) || null;
 
-function readPerson(fd: FormData) {
-  const sex = str(fd, "sex");
-  const living = str(fd, "living");
-  return {
-    givenName: str(fd, "givenName"),
-    surname: str(fd, "surname"),
-    birthSurname: opt(fd, "birthSurname"),
-    nickname: opt(fd, "nickname"),
-    sex: (sex === "male" || sex === "female" ? sex : "unknown") as "male" | "female" | "unknown",
-    isLiving: living === "yes" ? true : living === "no" ? false : null,
-    notes: opt(fd, "notes"),
-  };
+async function nameOf(personId: string | null) {
+  if (!personId) return "someone";
+  const [p] = await db.select().from(people).where(eq(people.id, personId));
+  return p ? displayName(p) : "someone";
 }
 
-async function setVitalEvent(tx: Tx, treeId: string, personId: string, type: "birth" | "death", dateText: string | null, place: string | null) {
-  const [existing] = await tx
-    .select({ id: events.id })
-    .from(events)
-    .where(and(eq(events.personId, personId), eq(events.type, type)))
-    .limit(1);
-  if (!dateText && !place) {
-    if (existing) await tx.delete(events).where(eq(events.id, existing.id));
-    return;
-  }
-  const parsed = parseFuzzyDate(dateText);
-  const values = {
-    dateText,
-    place,
-    dateStart: parsed?.start ?? null,
-    dateEnd: parsed?.end ?? null,
-    dateQualifier: parsed?.qualifier ?? null,
-    updatedAt: new Date(),
-  };
-  if (existing) await tx.update(events).set(values).where(eq(events.id, existing.id));
-  else await tx.insert(events).values({ treeId, personId, type, ...values });
-}
-
-function validate(p: ReturnType<typeof readPerson>): string | null {
-  if (!p.givenName && !p.surname && !p.nickname) return "Enter at least a first name or a surname.";
-  return null;
-}
+const RELATION_WORDS: Record<Relation, string> = { parent: "a parent", child: "a child", partner: "a partner", sibling: "a sibling" };
 
 export async function createPerson(_prev: FormState, fd: FormData): Promise<FormState> {
-  await requireUser();
+  const user = await requireUser();
   const tree = await getTree();
+  const fields = fieldsFromForm(fd);
   const relation = str(fd, "relation") as Relation;
   const of = opt(fd, "of");
-  const familyId = opt(fd, "familyId");
   const existingId = opt(fd, "existingId");
   if (of && !RELATIONS.includes(relation)) return { error: "Unknown relationship." };
+  if (!existingId) {
+    const err = validatePerson(readPerson(fields));
+    if (err) return { error: err };
+  }
+  // "Add myself": the new person becomes this account's person.
+  const linkUserId = str(fd, "me") === "1" && !user.personId ? user.id : null;
+  const who = existingId ? await nameOf(existingId) : displayName(readPerson(fields));
+  const summary = of ? `add ${who} as ${RELATION_WORDS[relation]} of ${await nameOf(of)}` : `add ${who}`;
 
-  let newId: string;
+  let outcome: Awaited<ReturnType<typeof gateChange>>;
   try {
-    newId = await db.transaction(async (tx) => {
-      let id: string;
-      if (existingId) {
-        id = existingId;
-      } else {
-        const data = readPerson(fd);
-        const err = validate(data);
-        if (err) throw new Error(err);
-        const [row] = await tx.insert(people).values({ treeId: tree.id, ...data }).returning({ id: people.id });
-        id = row.id;
-        await setVitalEvent(tx, tree.id, id, "birth", opt(fd, "birthDate"), opt(fd, "birthPlace"));
-        await setVitalEvent(tx, tree.id, id, "death", opt(fd, "deathDate"), opt(fd, "deathPlace"));
-      }
-      if (of) await link(tx, tree.id, relation, of, id, familyId);
-      return id;
-    });
+    outcome = await gateChange(user, tree.id, { kind: "createPerson", personId: of, payload: { fields, linkUserId }, summary });
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Could not save." };
   }
   revalidatePath("/", "layout");
+  if (outcome.queued) redirect(`/people/${of}?pending=1`);
+  const newId = outcome.result!;
   redirect(of ? `/tree?focus=${of}&selected=${newId}` : `/tree?focus=${newId}`);
 }
 
 export async function updatePerson(id: string, _prev: FormState, fd: FormData): Promise<FormState> {
-  await requireUser();
+  const user = await requireUser();
   const tree = await getTree();
-  const data = readPerson(fd);
-  const err = validate(data);
+  const fields = fieldsFromForm(fd);
+  const err = validatePerson(readPerson(fields));
   if (err) return { error: err };
-  await db.transaction(async (tx) => {
-    await tx.update(people).set({ ...data, updatedAt: new Date() }).where(and(eq(people.id, id), eq(people.treeId, tree.id)));
-    await setVitalEvent(tx, tree.id, id, "birth", opt(fd, "birthDate"), opt(fd, "birthPlace"));
-    await setVitalEvent(tx, tree.id, id, "death", opt(fd, "deathDate"), opt(fd, "deathPlace"));
+  const outcome = await gateChange(user, tree.id, {
+    kind: "updatePerson",
+    personId: id,
+    payload: { personId: id, fields },
+    summary: `edit ${await nameOf(id)}’s details`,
+    selfEdit: true,
   });
   revalidatePath("/", "layout");
-  redirect(`/people/${id}`);
+  redirect(`/people/${id}${outcome.queued ? "?pending=1" : ""}`);
 }
 
 export async function deletePerson(id: string) {
-  await requireUser();
+  const user = await requireUser();
   const tree = await getTree();
-  const photos = await db
-    .select({ id: media.id, storageKey: media.storageKey, thumbKey: media.thumbKey })
-    .from(media)
-    .innerJoin(mediaPeople, eq(mediaPeople.mediaId, media.id))
-    .where(eq(mediaPeople.personId, id));
-  await db.transaction(async (tx) => {
-    await tx.update(families).set({ partner1Id: null }).where(eq(families.partner1Id, id));
-    await tx.update(families).set({ partner2Id: null }).where(eq(families.partner2Id, id));
-    await tx.delete(people).where(and(eq(people.id, id), eq(people.treeId, tree.id)));
-    await pruneFamilies(tx, tree.id);
-  });
-  // Photos that no longer show anyone are removed too.
-  for (const p of photos) {
-    const still = await db.select().from(mediaPeople).where(eq(mediaPeople.mediaId, p.id)).limit(1);
-    if (!still.length) {
-      await db.delete(media).where(eq(media.id, p.id));
-      await deleteStored(p.storageKey, p.thumbKey);
-    }
-  }
+  const outcome = await gateChange(user, tree.id, { kind: "deletePerson", personId: id, payload: { personId: id }, summary: `delete ${await nameOf(id)} from the tree` });
   revalidatePath("/", "layout");
-  redirect("/tree");
+  redirect(outcome.queued ? `/people/${id}?pending=1` : "/tree");
+}
+
+async function familyPartners(familyId: string) {
+  const [f] = await db.select().from(families).where(eq(families.id, familyId));
+  return f;
 }
 
 export async function removeParentLink(familyId: string, childId: string) {
-  await requireUser();
+  const user = await requireUser();
   const tree = await getTree();
-  await db.transaction(async (tx) => {
-    await unlinkChild(tx, familyId, childId);
-    await pruneFamilies(tx, tree.id);
+  await gateChange(user, tree.id, {
+    kind: "removeParentLink",
+    personId: childId,
+    payload: { familyId, childId },
+    summary: `unlink ${await nameOf(childId)} from their parents`,
   });
   revalidatePath("/", "layout");
 }
 
 export async function removePartnerLink(familyId: string, personId: string) {
-  await requireUser();
+  const user = await requireUser();
   const tree = await getTree();
-  await db.transaction(async (tx) => {
-    await unlinkPartner(tx, familyId, personId);
-    await pruneFamilies(tx, tree.id);
+  const f = await familyPartners(familyId);
+  const other = f ? (f.partner1Id === personId ? f.partner2Id : f.partner1Id) : null;
+  await gateChange(user, tree.id, {
+    kind: "removePartnerLink",
+    personId,
+    payload: { familyId, personId },
+    summary: `unlink ${await nameOf(personId)} as ${other ? `${await nameOf(other)}’s` : "a"} partner`,
   });
   revalidatePath("/", "layout");
 }
 
 export async function setFamilyType(familyId: string, type: "married" | "partners" | "divorced" | "unknown") {
-  await requireUser();
-  await db.update(families).set({ type, updatedAt: new Date() }).where(eq(families.id, familyId));
+  const user = await requireUser();
+  const tree = await getTree();
+  const f = await familyPartners(familyId);
+  const pid = f?.partner1Id ?? f?.partner2Id ?? null;
+  await gateChange(user, tree.id, { kind: "setFamilyType", personId: pid, payload: { familyId, type }, summary: `mark ${await nameOf(pid)}’s partnership as ${type}` });
   revalidatePath("/", "layout");
 }
 
 export async function setChildRelation(familyId: string, childId: string, relation: "biological" | "adopted" | "step" | "foster") {
-  await requireUser();
-  await db
-    .update(familyChildren)
-    .set({ relation })
-    .where(and(eq(familyChildren.familyId, familyId), eq(familyChildren.childId, childId)));
+  const user = await requireUser();
+  const tree = await getTree();
+  await gateChange(user, tree.id, {
+    kind: "setChildRelation",
+    personId: childId,
+    payload: { familyId, childId, relation },
+    summary: `mark ${await nameOf(childId)} as a ${relation} child`,
+  });
   revalidatePath("/", "layout");
 }
 
@@ -223,12 +191,18 @@ export async function untagPerson(mediaId: string, personId: string) {
 }
 
 export async function deleteMedia(mediaId: string) {
-  await requireUser();
+  const user = await requireUser();
+  const tree = await getTree();
   const [m] = await db.select().from(media).where(eq(media.id, mediaId));
   if (!m) return;
-  await db.update(people).set({ profileMediaId: null }).where(eq(people.profileMediaId, mediaId));
-  await db.delete(media).where(eq(media.id, mediaId));
-  await deleteStored(m.storageKey, m.thumbKey);
+  const [tag] = await db.select({ personId: mediaPeople.personId }).from(mediaPeople).where(eq(mediaPeople.mediaId, mediaId)).limit(1);
+  const who = tag ? await nameOf(tag.personId) : null;
+  await gateChange(user, tree.id, {
+    kind: "deleteMedia",
+    personId: tag?.personId ?? null,
+    payload: { mediaId },
+    summary: `delete the photo “${m.caption ?? m.fileName ?? "untitled"}”${who ? ` of ${who}` : ""}`,
+  });
   revalidatePath("/", "layout");
 }
 

@@ -121,7 +121,9 @@ export async function signup(_prev: AuthState, fd: FormData): Promise<AuthState>
     return { error: e instanceof Error ? e.message : "Could not create the account.", fields };
   }
   await startSession(created);
-  redirect(safeNext(str(fd, "next")));
+  const next = safeNext(str(fd, "next"));
+  // New members first find themselves on the tree.
+  redirect(next === "/tree" ? "/me" : next);
 }
 
 export async function logout() {

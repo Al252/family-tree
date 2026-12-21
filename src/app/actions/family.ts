@@ -1,0 +1,212 @@
+"use server";
+
+import { and, eq } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { db, schema } from "@/db";
+import { requireUser } from "@/server/auth";
+import { canApproveIn, decideChange, eligibleMembers, gateChange, leadersOf, loadBranches, markAllRead, notify } from "@/server/governance";
+import { cancelSuccession, castVote, claimHeadship, respondToSuccession, startElection } from "@/server/succession";
+import { branchMembers } from "@/lib/branches";
+import { displayName, getTree } from "@/server/tree";
+
+const { branches, changeRequests, users, people } = schema;
+
+export interface FamilyState {
+  error?: string;
+  ok?: string;
+}
+
+const done = () => revalidatePath("/", "layout");
+const msg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong.");
+
+async function branchOrThrow(branchId: string) {
+  const tree = await getTree();
+  const { list, graph } = await loadBranches(tree.id);
+  const b = list.find((x) => x.id === branchId);
+  if (!b) throw new Error("That branch no longer exists.");
+  return { tree, b, name: graph.people.get(b.rootPersonId)?.name ?? "this" };
+}
+
+/* ---------- You on the tree ---------- */
+
+/** "This is me": link your account to a person. Needs the branch head's approval if the person is in a led branch. */
+export async function linkMe(personId: string): Promise<FamilyState> {
+  const user = await requireUser("viewer");
+  const tree = await getTree();
+  const [p] = await db.select().from(people).where(and(eq(people.id, personId), eq(people.treeId, tree.id)));
+  if (!p) return { error: "Person not found." };
+  const [taken] = await db.select({ id: users.id }).from(users).where(eq(users.personId, personId));
+  if (taken && taken.id !== user.id) return { error: "Someone else’s account is already linked to this person." };
+  if (user.personId === personId) return {};
+  const outcome = await gateChange(user, tree.id, {
+    kind: "linkAccount",
+    personId,
+    payload: { userId: user.id, personId },
+    summary: `link their account to ${displayName(p)} (“this is me”)`,
+  });
+  done();
+  redirect(`/people/${personId}${outcome.queued ? "?pending=1" : ""}`);
+}
+
+export async function unlinkMe() {
+  const user = await requireUser("viewer");
+  await db.update(users).set({ personId: null, updatedAt: new Date() }).where(eq(users.id, user.id));
+  done();
+}
+
+/* ---------- Branches ---------- */
+
+export async function createBranch(_prev: FamilyState, fd: FormData): Promise<FamilyState> {
+  const user = await requireUser();
+  const tree = await getTree();
+  const rootPersonId = String(fd.get("rootPersonId") ?? "");
+  const headUserId = String(fd.get("headUserId") ?? "") || null;
+  const { list, graph } = await loadBranches(tree.id);
+  if (!graph.has(rootPersonId)) return { error: "Pick who the branch starts from." };
+  if (list.some((b) => b.rootPersonId === rootPersonId)) return { error: "There is already a branch starting from that person." };
+  // Owners can make any branch; a head can make branches inside their own.
+  const inside = list.filter((b) => b.members.has(rootPersonId));
+  if (user.role !== "owner" && !inside.some((b) => leadersOf(b).includes(user.id))) {
+    return { error: "Only an owner, or the head of a branch this one sits inside, can create it." };
+  }
+  if (headUserId) {
+    const members = branchMembers(graph, rootPersonId);
+    const [u] = await db.select().from(users).where(eq(users.id, headUserId));
+    if (!u || !u.personId || !members.has(u.personId) || u.role === "viewer") {
+      return { error: "The head must be an editor or owner who is linked to someone in this branch." };
+    }
+  }
+  const [b] = await db.insert(branches).values({ treeId: tree.id, rootPersonId, headUserId }).returning();
+  if (headUserId) {
+    await notify([headUserId], `${user.name} made you head of the ${graph.people.get(rootPersonId)?.name} branch.`, `/family/${b.id}`);
+  }
+  done();
+  redirect(`/family/${b.id}`);
+}
+
+export async function deleteBranch(branchId: string) {
+  await requireUser("owner");
+  await db.delete(branches).where(eq(branches.id, branchId));
+  done();
+  redirect("/family");
+}
+
+/** Set the head (owners, or a head above this branch) or the second (also this branch's head). */
+export async function setLeader(branchId: string, role: "head" | "second", fd: FormData): Promise<FamilyState> {
+  try {
+    await setLeaderInner(branchId, role, fd);
+  } catch (e) {
+    return { error: msg(e) };
+  }
+  return {};
+}
+
+async function setLeaderInner(branchId: string, role: "head" | "second", fd: FormData) {
+  const user = await requireUser();
+  const { tree, b, name } = await branchOrThrow(branchId);
+  const userId = String(fd.get("userId") ?? "") || null;
+  const isHead = b.headUserId === user.id;
+  const aboveOrOwner = user.role === "owner" || ((await canApproveIn(user, tree.id, b.id)) && !leadersOf(b).includes(user.id));
+  if (role === "head" && !isHead && !aboveOrOwner) throw new Error("Only the head, an owner, or a head above can hand over this role.");
+  if (role === "second" && !isHead && !aboveOrOwner) throw new Error("Only the head can choose their second.");
+  if (userId) {
+    const eligible = await eligibleMembers(tree.id, b);
+    if (!eligible.some((u) => u.id === userId)) throw new Error("Pick someone linked to a person in this branch.");
+  }
+  if (role === "head") {
+    await db
+      .update(branches)
+      .set({ headUserId: userId, secondUserId: b.secondUserId === userId ? null : b.secondUserId, updatedAt: new Date() })
+      .where(eq(branches.id, b.id));
+    if (userId) await notify([userId], `${user.name} made you head of the ${name} branch.`, `/family/${b.id}`);
+  } else {
+    if (userId && userId === b.headUserId) throw new Error("The head can’t also be the second.");
+    await db.update(branches).set({ secondUserId: userId, updatedAt: new Date() }).where(eq(branches.id, b.id));
+    if (userId) await notify([userId], `${user.name} made you second for the ${name} branch. You can approve edits there too.`, `/family/${b.id}`);
+  }
+  done();
+}
+
+/** The head steps down; their second (if any) takes over. */
+export async function stepDown(branchId: string) {
+  const user = await requireUser();
+  const { b, name } = await branchOrThrow(branchId);
+  if (b.headUserId === user.id) {
+    await db.update(branches).set({ headUserId: b.secondUserId, secondUserId: null, updatedAt: new Date() }).where(eq(branches.id, b.id));
+    if (b.secondUserId) await notify([b.secondUserId], `${user.name} stepped down, so you are now head of the ${name} branch.`, `/family/${b.id}`);
+  } else if (b.secondUserId === user.id) {
+    await db.update(branches).set({ secondUserId: null, updatedAt: new Date() }).where(eq(branches.id, b.id));
+    await notify([b.headUserId], `${user.name} stepped down as second of the ${name} branch.`, `/family/${b.id}`);
+  }
+  done();
+}
+
+/* ---------- Approvals ---------- */
+
+export async function decide(changeId: string, approve: boolean): Promise<FamilyState> {
+  const user = await requireUser();
+  const tree = await getTree();
+  const [cr] = await db.select().from(changeRequests).where(eq(changeRequests.id, changeId));
+  if (!cr) return { error: "That request no longer exists." };
+  return run(() => decideChange(user, tree.id, cr, approve));
+}
+
+export async function withdraw(changeId: string) {
+  const user = await requireUser("viewer");
+  await db
+    .update(changeRequests)
+    .set({ status: "withdrawn", decidedAt: new Date() })
+    .where(and(eq(changeRequests.id, changeId), eq(changeRequests.requestedBy, user.id), eq(changeRequests.status, "pending")));
+  done();
+}
+
+/* ---------- Succession ---------- */
+
+async function run(fn: () => Promise<void>): Promise<FamilyState> {
+  try {
+    await fn();
+  } catch (e) {
+    return { error: msg(e) };
+  }
+  done();
+  return {};
+}
+
+export async function claimHead(branchId: string): Promise<FamilyState> {
+  const user = await requireUser();
+  const tree = await getTree();
+  return run(() => claimHeadship(user, tree.id, branchId));
+}
+
+export async function callVote(branchId: string): Promise<FamilyState> {
+  const user = await requireUser();
+  const tree = await getTree();
+  return run(() => startElection(user, tree.id, branchId));
+}
+
+export async function vote(successionId: string, candidateId: string): Promise<FamilyState> {
+  const user = await requireUser();
+  const tree = await getTree();
+  return run(() => castVote(user, tree.id, successionId, candidateId));
+}
+
+export async function answerSuccession(successionId: string, accept: boolean): Promise<FamilyState> {
+  const user = await requireUser();
+  const tree = await getTree();
+  return run(() => respondToSuccession(user, tree.id, successionId, accept));
+}
+
+export async function cancelChangeOfHead(successionId: string): Promise<FamilyState> {
+  const user = await requireUser();
+  const tree = await getTree();
+  return run(() => cancelSuccession(user, tree.id, successionId));
+}
+
+/* ---------- Inbox ---------- */
+
+export async function readAll() {
+  const user = await requireUser("viewer");
+  await markAllRead(user.id);
+  done();
+}
