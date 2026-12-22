@@ -61,10 +61,12 @@ async function Content() {
           const second = nameOfUser(b.secondUserId);
           const n = pending.filter((p) => p.branchId === b.id).length;
           const mine = leadersOf(b).includes(me.id);
+          // Open the head's own profile, which carries this branch's options (one standard profile everywhere).
+          const headPerson = accounts.find((a) => a.id === b.headUserId)?.personId;
           return (
             <Link
               key={b.id}
-              href={`/family/${b.id}`}
+              href={headPerson ? `/people/${headPerson}` : `/family/${b.id}`}
               className="card flex flex-col gap-1 p-5 hover:border-accent/50"
               style={{ marginLeft: `${Math.min(depth(b), 4) * 24}px` }}
             >

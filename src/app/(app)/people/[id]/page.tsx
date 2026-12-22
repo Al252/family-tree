@@ -25,6 +25,8 @@ import { hasRole, requirePageUser } from "@/server/auth";
 import { familyAccounts } from "@/server/members";
 import { canApproveIn, canEditDirectly, governingBranch, isFamilyHead, loadBranches, pendingForPerson } from "@/server/governance";
 import { FamilyForm } from "@/components/family/FamilyForm";
+import { settleDueSuccessions } from "@/server/succession";
+import { BranchPanel } from "@/components/family/BranchPanel";
 import { displayName, getPersonDetail, getTree, loadGraph, mediaUrl } from "@/server/tree";
 
 const EVENT_LABELS: Record<string, string> = {
@@ -57,6 +59,7 @@ async function ProfileContent({
   const me = await requirePageUser();
   const canEdit = hasRole(me, "editor");
   const tree = await getTree();
+  await settleDueSuccessions(tree.id);
   const data = await loadGraph(tree.id);
   const { list: branchList } = await loadBranches(tree.id);
   const governing = await governingBranch(tree.id, id);
@@ -72,6 +75,8 @@ async function ProfileContent({
   const innermost = branchesContaining(branchList, id)[0];
   // A family head looking at their own profile can set the family's details here too.
   const ownHeadProfile = me.personId === id && (await isFamilyHead(me, tree.id));
+  // Branches this person leads: their options live here, so a family head has one standard profile wherever it is opened from.
+  const ledBranches = linkedAccount ? branchList.filter((b) => b.headUserId === linkedAccount.id || b.secondUserId === linkedAccount.id) : [];
   const graph = new FamilyGraph(data.people, data.families);
   const byId = new Map(data.people.map((p) => [p.id, p]));
   const name = displayName(person);
@@ -143,17 +148,6 @@ async function ProfileContent({
         </div>
       </header>
 
-      {ownHeadProfile && (
-        <section className="card p-5 md:p-6" aria-labelledby="family-details-h">
-          <h2 id="family-details-h" className="text-lg font-semibold">
-            Your family
-          </h2>
-          <p className="mt-1 mb-4 text-sm text-muted">
-            As a family head, you set how your family appears to people searching for their surname. They see only this, never the tree.
-          </p>
-          <FamilyForm name={tree.name} surname={tree.surname ?? ""} origin={tree.origin ?? ""} canEdit />
-        </section>
-      )}
 
       {visiblePending.length > 0 && (
         <section className="card p-5 md:p-6">
@@ -332,6 +326,26 @@ async function ProfileContent({
           </section>}
         </aside>
       </div>
+
+      {ownHeadProfile && (
+        <section className="card p-5 md:p-6" aria-labelledby="family-details-h">
+          <h2 id="family-details-h" className="text-lg font-semibold">
+            Your family
+          </h2>
+          <p className="mt-1 mb-4 text-sm text-muted">
+            As a family head, you set how your family appears to people searching for their surname. They see only this, never the tree.
+          </p>
+          <FamilyForm name={tree.name} surname={tree.surname ?? ""} origin={tree.origin ?? ""} canEdit />
+        </section>
+      )}
+
+      {ledBranches.length > 0 && (
+        <section className="card flex flex-col gap-8 p-5 md:p-6" aria-label="Family head">
+          {ledBranches.map((b) => (
+            <BranchPanel key={b.id} branchId={b.id} onProfile />
+          ))}
+        </section>
+      )}
     </div>
   );
 }
