@@ -23,7 +23,8 @@ import { db, schema } from "@/db";
 import { branchesContaining } from "@/lib/branches";
 import { hasRole, requirePageUser } from "@/server/auth";
 import { familyAccounts } from "@/server/members";
-import { canApproveIn, canEditDirectly, governingBranch, loadBranches, pendingForPerson } from "@/server/governance";
+import { canApproveIn, canEditDirectly, governingBranch, isFamilyHead, loadBranches, pendingForPerson } from "@/server/governance";
+import { FamilyForm } from "@/components/family/FamilyForm";
 import { displayName, getPersonDetail, getTree, loadGraph, mediaUrl } from "@/server/tree";
 
 const EVENT_LABELS: Record<string, string> = {
@@ -69,6 +70,8 @@ async function ProfileContent({
     ? (await db.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).where(inArray(schema.users.id, leaderIds))).map((u) => u.name)
     : [];
   const innermost = branchesContaining(branchList, id)[0];
+  // A family head looking at their own profile can set the family's details here too.
+  const ownHeadProfile = me.personId === id && (await isFamilyHead(me, tree.id));
   const graph = new FamilyGraph(data.people, data.families);
   const byId = new Map(data.people.map((p) => [p.id, p]));
   const name = displayName(person);
@@ -139,6 +142,18 @@ async function ProfileContent({
           {!me.personId && !linkedAccount && <RunButton action={linkMe.bind(null, id)} label="This is me" className="btn-outline" />}
         </div>
       </header>
+
+      {ownHeadProfile && (
+        <section className="card p-5 md:p-6" aria-labelledby="family-details-h">
+          <h2 id="family-details-h" className="text-lg font-semibold">
+            Your family
+          </h2>
+          <p className="mt-1 mb-4 text-sm text-muted">
+            As a family head, you set how your family appears to people searching for their surname. They see only this, never the tree.
+          </p>
+          <FamilyForm name={tree.name} surname={tree.surname ?? ""} origin={tree.origin ?? ""} canEdit />
+        </section>
+      )}
 
       {visiblePending.length > 0 && (
         <section className="card p-5 md:p-6">
