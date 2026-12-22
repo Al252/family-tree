@@ -11,6 +11,7 @@ export async function familyAccounts(treeId: string) {
       id: users.id,
       name: users.name,
       email: users.email,
+      emailVerifiedAt: users.emailVerifiedAt,
       lastSignInAt: users.lastSignInAt,
       role: treeMembers.role,
       personId: treeMembers.personId,
@@ -34,4 +35,14 @@ export async function orphanedTrees() {
     .from(schema.trees)
     .where(sql`not exists (select 1 from ${treeMembers} tm where tm.tree_id = ${schema.trees.id} and tm.status = 'active')`)
     .orderBy(asc(schema.trees.createdAt));
+}
+
+/**
+ * Whoever runs this site: an owner of its first family. They see how photo storage and email are doing;
+ * owners of other families have no use for that.
+ */
+export async function isSiteOwner(userId: string) {
+  const [first] = await db.select({ id: schema.trees.id }).from(schema.trees).orderBy(asc(schema.trees.createdAt)).limit(1);
+  const m = first && (await membership(first.id, userId));
+  return !!m && m.status === "active" && m.role === "owner";
 }

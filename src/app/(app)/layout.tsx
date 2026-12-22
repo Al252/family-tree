@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { hasRole, requirePageAccount } from "@/server/auth";
+import { hasRole, mustConfirmEmail, requirePageAccount } from "@/server/auth";
 import { BellIcon, LogoMark, SearchIcon } from "@/components/icons";
 import { unreadCount } from "@/server/governance";
 import { NavLinks } from "@/components/NavLinks";
@@ -34,12 +34,31 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <aside className="hidden w-[200px] shrink-0 border-r border-line bg-surface p-3 pt-5 md:block">
           <NavLinks variant="side" />
         </aside>
-        <div className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0">{children}</div>
+        <div className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0">
+          <Suspense fallback={null}>
+            <ConfirmEmailBanner />
+          </Suspense>
+          {children}
+        </div>
       </div>
       <div className="fixed inset-x-0 bottom-0 z-20 md:hidden">
         <NavLinks variant="bottom" />
       </div>
     </div>
+  );
+}
+
+/** Members can keep using their tree, but get no notices by email until they confirm. */
+async function ConfirmEmailBanner() {
+  const me = await requirePageAccount();
+  if (!me.treeId || !mustConfirmEmail(me)) return null;
+  return (
+    <p role="status" className="border-b border-line bg-accent-soft px-4 py-2.5 text-sm text-accent-strong md:px-6">
+      Confirm your email address so you don’t miss approvals and deadlines.{" "}
+      <Link href="/settings" className="font-semibold underline">
+        Confirm it
+      </Link>
+    </p>
   );
 }
 

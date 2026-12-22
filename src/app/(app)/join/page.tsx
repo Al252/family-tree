@@ -5,7 +5,8 @@ import { ClaimFamilyForm, JoinRequestForm, StartFamilyForm } from "@/components/
 import { familyPasswordSet } from "@/lib/session";
 import { RunButton } from "@/components/family/RunButton";
 import { db, schema } from "@/db";
-import { requirePageAccount } from "@/server/auth";
+import { ConfirmEmailPanel } from "@/components/account/EmailForms";
+import { mustConfirmEmail, requirePageAccount } from "@/server/auth";
 import { familyHeads, loadBranchesFresh } from "@/server/governance";
 import { familyAccounts, orphanedTrees } from "@/server/members";
 
@@ -16,6 +17,7 @@ const { trees, treeMembers } = schema;
 async function Content({ searchParams }: { searchParams: PageProps<"/join">["searchParams"] }) {
   const me = await requirePageAccount();
   const sp = await searchParams;
+  const mustConfirm = mustConfirmEmail(me);
   const ownSurname = me.name.trim().split(/\s+/).at(-1) ?? "";
   const q = (typeof sp.surname === "string" ? sp.surname : ownSurname).trim();
 
@@ -31,7 +33,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/join">["sea
   const orphans = await orphanedTrees();
   const orphanIds = new Set(orphans.map((t) => t.id));
   // Outsiders see only a family's name, surname, origin and heads; never its tree.
-  const matches = q
+  const matches = q && !mustConfirm
     ? (await db.select().from(trees).where(sql`lower(${trees.surname}) = lower(${q})`).limit(20)).filter((t) => !activeIds.has(t.id) && !orphanIds.has(t.id))
     : [];
   const cards = await Promise.all(
@@ -82,55 +84,61 @@ async function Content({ searchParams }: { searchParams: PageProps<"/join">["sea
         </section>
       )}
 
-      <section className="card p-6">
-        <h2 className="text-lg font-semibold">Find your family</h2>
-        <form className="mt-3 flex gap-2" role="search">
-          <label htmlFor="surname" className="sr-only">
-            Surname
-          </label>
-          <input id="surname" name="surname" defaultValue={q} placeholder="Surname" className="field" />
-          <button className="btn-secondary">Search</button>
-        </form>
-        {q && cards.length === 0 && <p className="mt-4 text-sm text-muted">No other families with the surname “{q}” yet.</p>}
-        <ul className="mt-4 flex flex-col gap-4">
-          {cards.map(({ t, heads, branches, members }) => (
-            <li key={t.id} className="rounded-xl border border-line p-4">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h3 className="font-semibold">{t.name}</h3>
-                <span className="text-xs text-muted">
-                  {members} {members === 1 ? "member" : "members"}
-                </span>
-              </div>
-              <p className="text-sm text-muted">{t.origin ? `From ${t.origin}` : "Place of origin not given"}</p>
-              <p className="mt-1 text-sm">
-                <span className="text-muted">Family heads: </span>
-                {heads.map((h) => h.name).join(", ") || "none yet"}
-              </p>
-              {pendingIds.has(t.id) ? (
-                <p role="status" className="mt-3 text-sm text-accent">
-                  Request sent. You’ll be able to see the tree once a family head approves it.
-                </p>
-              ) : (
-                <details className="mt-3">
-                  <summary className="link cursor-pointer text-sm">This is my family</summary>
-                  <div className="mt-3">
-                    <JoinRequestForm treeId={t.id} branches={branches} />
+      {mustConfirm ? (
+        <ConfirmEmailPanel email={me.email} />
+      ) : (
+        <>
+          <section className="card p-6">
+            <h2 className="text-lg font-semibold">Find your family</h2>
+            <form className="mt-3 flex gap-2" role="search">
+              <label htmlFor="surname" className="sr-only">
+                Surname
+              </label>
+              <input id="surname" name="surname" defaultValue={q} placeholder="Surname" className="field" />
+              <button className="btn-secondary">Search</button>
+            </form>
+            {q && cards.length === 0 && <p className="mt-4 text-sm text-muted">No other families with the surname “{q}” yet.</p>}
+            <ul className="mt-4 flex flex-col gap-4">
+              {cards.map(({ t, heads, branches, members }) => (
+                <li key={t.id} className="rounded-xl border border-line p-4">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <h3 className="font-semibold">{t.name}</h3>
+                    <span className="text-xs text-muted">
+                      {members} {members === 1 ? "member" : "members"}
+                    </span>
                   </div>
-                </details>
-              )}
-            </li>
-          ))}
-        </ul>
-      </section>
+                  <p className="text-sm text-muted">{t.origin ? `From ${t.origin}` : "Place of origin not given"}</p>
+                  <p className="mt-1 text-sm">
+                    <span className="text-muted">Family heads: </span>
+                    {heads.map((h) => h.name).join(", ") || "none yet"}
+                  </p>
+                  {pendingIds.has(t.id) ? (
+                    <p role="status" className="mt-3 text-sm text-accent">
+                      Request sent. You’ll be able to see the tree once a family head approves it.
+                    </p>
+                  ) : (
+                    <details className="mt-3">
+                      <summary className="link cursor-pointer text-sm">This is my family</summary>
+                      <div className="mt-3">
+                        <JoinRequestForm treeId={t.id} branches={branches} />
+                      </div>
+                    </details>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
 
-      <section className="card p-6">
-        <h2 className="text-lg font-semibold">A different family?</h2>
-        <p className="mt-1 mb-4 text-sm text-muted">
-          Start your own family tree. You’ll be its owner and family head, and it stays private: other people only see its name, place of
-          origin and heads.
-        </p>
-        <StartFamilyForm surname={q || ownSurname} />
-      </section>
+          <section className="card p-6">
+            <h2 className="text-lg font-semibold">A different family?</h2>
+            <p className="mt-1 mb-4 text-sm text-muted">
+              Start your own family tree. You’ll be its owner and family head, and it stays private: other people only see its name, place of
+              origin and heads.
+            </p>
+            <StartFamilyForm surname={q || ownSurname} />
+          </section>
+        </>
+      )}
     </div>
   );
 }
