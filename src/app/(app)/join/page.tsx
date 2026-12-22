@@ -1,12 +1,13 @@
 import { Suspense } from "react";
 import { eq, sql } from "drizzle-orm";
 import { cancelJoinRequest, switchFamily } from "@/app/actions/join";
-import { JoinRequestForm, StartFamilyForm } from "@/components/family/JoinForms";
+import { ClaimFamilyForm, JoinRequestForm, StartFamilyForm } from "@/components/family/JoinForms";
+import { familyPasswordSet } from "@/lib/session";
 import { RunButton } from "@/components/family/RunButton";
 import { db, schema } from "@/db";
 import { requirePageAccount } from "@/server/auth";
 import { familyHeads, loadBranchesFresh } from "@/server/governance";
-import { familyAccounts } from "@/server/members";
+import { familyAccounts, orphanedTrees } from "@/server/members";
 
 export const metadata = { title: "Your family" };
 
@@ -26,9 +27,12 @@ async function Content({ searchParams }: { searchParams: PageProps<"/join">["sea
   const activeIds = new Set(mine.filter((m) => m.status === "active").map((m) => m.tree.id));
   const pendingIds = new Set(mine.filter((m) => m.status === "pending").map((m) => m.tree.id));
 
+  // A tree nobody belongs to (the pre-accounts tree) can't take join requests: it is claimed with the family password instead.
+  const orphans = await orphanedTrees();
+  const orphanIds = new Set(orphans.map((t) => t.id));
   // Outsiders see only a family's name, surname, origin and heads; never its tree.
   const matches = q
-    ? (await db.select().from(trees).where(sql`lower(${trees.surname}) = lower(${q})`).limit(20)).filter((t) => !activeIds.has(t.id))
+    ? (await db.select().from(trees).where(sql`lower(${trees.surname}) = lower(${q})`).limit(20)).filter((t) => !activeIds.has(t.id) && !orphanIds.has(t.id))
     : [];
   const cards = await Promise.all(
     matches.map(async (t) => {
@@ -65,6 +69,16 @@ async function Content({ searchParams }: { searchParams: PageProps<"/join">["sea
               </li>
             ))}
           </ul>
+        </section>
+      )}
+
+      {orphans.length > 0 && familyPasswordSet() && (
+        <section className="card border-accent/40 p-6">
+          <h2 className="text-lg font-semibold">Set up this site’s existing family tree</h2>
+          <p className="mt-1 mb-4 text-sm text-muted">
+            A family tree from before accounts has no owner yet. If you set up this site, enter the old family password to become its owner.
+          </p>
+          <ClaimFamilyForm />
         </section>
       )}
 

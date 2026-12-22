@@ -58,3 +58,18 @@ export async function verifySessionToken(token: string | undefined, now = Date.n
   if (!safeEqual(sig, await hmac(parts.slice(0, 4).join(".")))) return null;
   return { userId, version, expires };
 }
+
+/**
+ * The old shared family password. Its only use now: claiming a family tree that has no members
+ * (the tree that existed before accounts, if nobody had an account when accounts arrived).
+ */
+export function familyPasswordSet() {
+  return !!process.env.APP_PASSWORD;
+}
+
+export async function checkFamilyPassword(input: string) {
+  const expected = process.env.APP_PASSWORD ?? "";
+  if (!expected) return false;
+  // Compare HMACs so the comparison takes the same time whatever the input.
+  return safeEqual(await hmac(`pw:${input}`), await hmac(`pw:${expected}`));
+}

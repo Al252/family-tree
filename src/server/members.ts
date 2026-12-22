@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 
 const { users, treeMembers } = schema;
@@ -25,4 +25,13 @@ export async function familyAccounts(treeId: string) {
 export async function membership(treeId: string, userId: string) {
   const [m] = await db.select().from(treeMembers).where(and(eq(treeMembers.treeId, treeId), eq(treeMembers.userId, userId)));
   return m ?? null;
+}
+
+/** Families nobody belongs to: only the pre-accounts tree can end up like this, if no account existed when accounts arrived. */
+export async function orphanedTrees() {
+  return db
+    .select()
+    .from(schema.trees)
+    .where(sql`not exists (select 1 from ${treeMembers} tm where tm.tree_id = ${schema.trees.id} and tm.status = 'active')`)
+    .orderBy(asc(schema.trees.createdAt));
 }

@@ -60,6 +60,7 @@ Open http://localhost:3000. Start with yourself, or go to **Import / export** an
    | `DATABASE_URL` | the Transaction pooler connection string |
    | `SUPABASE_URL` | the Project URL |
    | `SUPABASE_SERVICE_ROLE_KEY` | the secret key, `sb_secret_…` (keep it private) |
+   | `APP_PASSWORD` | optional: lets whoever knows it claim, as owner, a family tree that has no members (the tree from before accounts, if nobody had an account when accounts arrived) |
    | `SESSION_SECRET` | any long random string (changing it signs everyone out) |
 
 3. Deploy. The build runs the database migrations first (`npm run build` = migrate + `next build`), and the private photo bucket is created on the first upload.
