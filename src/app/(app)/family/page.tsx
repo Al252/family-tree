@@ -6,6 +6,7 @@ import { CreateBranchForm } from "@/components/family/CreateBranchForm";
 import { requirePageUser } from "@/server/auth";
 import { leadersOf, loadBranches } from "@/server/governance";
 import { settleDueSuccessions } from "@/server/succession";
+import { familyAccounts } from "@/server/members";
 import { getTree, loadGraph } from "@/server/tree";
 
 export const metadata = { title: "Family heads" };
@@ -15,7 +16,7 @@ async function Content() {
   const tree = await getTree();
   await settleDueSuccessions(tree.id);
   const { list, graph } = await loadBranches(tree.id);
-  const accounts = await db.select({ id: schema.users.id, name: schema.users.name, personId: schema.users.personId, role: schema.users.role }).from(schema.users);
+  const accounts = await familyAccounts(tree.id);
   const nameOfUser = (id: string | null) => accounts.find((a) => a.id === id)?.name ?? null;
   const pending = list.length
     ? await db

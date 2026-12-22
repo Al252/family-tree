@@ -12,6 +12,7 @@ import { successionMode, tallyVotes } from "@/lib/branches";
 import { requirePageUser } from "@/server/auth";
 import { canApproveIn, eligibleMembers, leadersOf, loadBranches } from "@/server/governance";
 import { REVOKE_DAYS, WINDOW_DAYS, openSuccession, revocableSuccession, settleDueSuccessions, successionPool } from "@/server/succession";
+import { familyAccounts } from "@/server/members";
 import { getTree } from "@/server/tree";
 
 export const metadata = { title: "Branch" };
@@ -29,7 +30,7 @@ async function Content({ params }: { params: PageProps<"/family/[id]">["params"]
   if (!b) notFound();
 
   const root = graph.people.get(b.rootPersonId);
-  const accounts = await db.select({ id: schema.users.id, name: schema.users.name, personId: schema.users.personId }).from(schema.users);
+  const accounts = await familyAccounts(tree.id);
   const userName = (uid: string | null) => accounts.find((a) => a.id === uid)?.name ?? "Unknown";
   const eligible = await eligibleMembers(tree.id, b);
   const pool = await successionPool(tree.id, b);

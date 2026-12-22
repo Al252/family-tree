@@ -10,7 +10,9 @@ import {
   primaryKey,
   index,
   jsonb,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 export const sexEnum = pgEnum("sex", ["male", "female", "unknown"]);
 export const familyTypeEnum = pgEnum("family_type", [
@@ -38,11 +40,20 @@ const timestamps = {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 };
 
-export const trees = pgTable("trees", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  name: text("name").notNull(),
-  ...timestamps,
-});
+/** One family. Each family's tree is private to its members; outsiders only see its surname, origin and heads. */
+export const trees = pgTable(
+  "trees",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    /** The family surname, used to match new members to existing families. */
+    surname: text("surname"),
+    /** Place the family comes from, to tell apart families with the same surname. */
+    origin: text("origin"),
+    ...timestamps,
+  },
+  (t) => [index("trees_surname_idx").on(sql`lower(${t.surname})`)],
+);
 
 export const people = pgTable(
   "people",
@@ -167,16 +178,41 @@ export const users = pgTable("users", {
   email: text("email").notNull().unique(),
   name: text("name").notNull(),
   passwordHash: text("password_hash").notNull(),
-  role: userRoleEnum("role").notNull().default("editor"),
-  /** The person on the tree this account belongs to ("this is me"). */
-  personId: uuid("person_id")
-    .unique()
-    .references(() => people.id, { onDelete: "set null" }),
+  /** The family this person is looking at (they can belong to several). */
+  currentTreeId: uuid("current_tree_id").references((): AnyPgColumn => trees.id, { onDelete: "set null" }),
   /** Bumped to sign the user out everywhere (password change, removal of access). */
   sessionVersion: integer("session_version").notNull().default(1),
   lastSignInAt: timestamp("last_sign_in_at", { withTimezone: true }),
   ...timestamps,
 });
+
+export const memberStatusEnum = pgEnum("member_status", ["active", "pending"]);
+
+/** Who belongs to which family, with what access, and which person on that family's tree they are. */
+export const treeMembers = pgTable(
+  "tree_members",
+  {
+    treeId: uuid("tree_id")
+      .notNull()
+      .references(() => trees.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: userRoleEnum("role").notNull().default("editor"),
+    /** pending: asked to join, waiting for the family's heads. */
+    status: memberStatusEnum("status").notNull().default("active"),
+    /** "This is me". */
+    personId: uuid("person_id")
+      .unique()
+      .references(() => people.id, { onDelete: "set null" }),
+    /** For a join request: what they told the heads, and the branch they say they belong to. */
+    message: text("message"),
+    requestedBranchId: uuid("requested_branch_id"),
+    decidedBy: uuid("decided_by").references((): AnyPgColumn => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.treeId, t.userId] }), index("tree_members_user_idx").on(t.userId)],
+);
 
 /** One-time links: invitations to join, and password resets made by the owner. Only a hash of the token is kept. */
 export const accountTokens = pgTable(
@@ -185,8 +221,9 @@ export const accountTokens = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     tokenHash: text("token_hash").notNull().unique(),
     kind: accountTokenKindEnum("kind").notNull(),
-    /** Role given to whoever accepts an invite. */
+    /** Role given to whoever accepts an invite, and the family they join. */
     role: userRoleEnum("role"),
+    treeId: uuid("tree_id").references(() => trees.id, { onDelete: "cascade" }),
     /** For resets: whose password. */
     userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
     note: text("note"),
@@ -199,6 +236,7 @@ export const accountTokens = pgTable(
 );
 
 export type User = typeof users.$inferSelect;
+export type TreeMember = typeof treeMembers.$inferSelect;
 export type UserRole = (typeof userRoleEnum.enumValues)[number];
 export type AccountToken = typeof accountTokens.$inferSelect;
 

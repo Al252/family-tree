@@ -4,13 +4,14 @@ import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
-import { requireUser } from "@/server/auth";
+import { requireAccount, requireUser } from "@/server/auth";
 import { canApproveIn, decideChange, eligibleMembers, gateChange, leadersOf, loadBranches, markAllRead, notify } from "@/server/governance";
 import { cancelSuccession, castVote, claimHeadship, respondToSuccession, revokeSuccession, startElection } from "@/server/succession";
 import { branchMembers } from "@/lib/branches";
+import { membership } from "@/server/members";
 import { displayName, getTree } from "@/server/tree";
 
-const { branches, changeRequests, users, people } = schema;
+const { branches, changeRequests, treeMembers, people } = schema;
 
 export interface FamilyState {
   error?: string;
@@ -36,7 +37,7 @@ export async function linkMe(personId: string): Promise<FamilyState> {
   const tree = await getTree();
   const [p] = await db.select().from(people).where(and(eq(people.id, personId), eq(people.treeId, tree.id)));
   if (!p) return { error: "Person not found." };
-  const [taken] = await db.select({ id: users.id }).from(users).where(eq(users.personId, personId));
+  const [taken] = await db.select({ id: treeMembers.userId }).from(treeMembers).where(eq(treeMembers.personId, personId));
   if (taken && taken.id !== user.id) return { error: "Someone else’s account is already linked to this person." };
   if (user.personId === personId) return {};
   const outcome = await gateChange(user, tree.id, {
@@ -51,7 +52,7 @@ export async function linkMe(personId: string): Promise<FamilyState> {
 
 export async function unlinkMe() {
   const user = await requireUser("viewer");
-  await db.update(users).set({ personId: null, updatedAt: new Date() }).where(eq(users.id, user.id));
+  await db.update(treeMembers).set({ personId: null }).where(and(eq(treeMembers.treeId, user.treeId), eq(treeMembers.userId, user.id)));
   done();
 }
 
@@ -72,8 +73,8 @@ export async function createBranch(_prev: FamilyState, fd: FormData): Promise<Fa
   }
   if (headUserId) {
     const members = branchMembers(graph, rootPersonId);
-    const [u] = await db.select().from(users).where(eq(users.id, headUserId));
-    if (!u || !u.personId || !members.has(u.personId) || u.role === "viewer") {
+    const u = await membership(tree.id, headUserId);
+    if (!u || u.status !== "active" || !u.personId || !members.has(u.personId) || u.role === "viewer") {
       return { error: "The head must be an editor or owner who is linked to someone in this branch." };
     }
   }
@@ -86,8 +87,8 @@ export async function createBranch(_prev: FamilyState, fd: FormData): Promise<Fa
 }
 
 export async function deleteBranch(branchId: string) {
-  await requireUser("owner");
-  await db.delete(branches).where(eq(branches.id, branchId));
+  const me = await requireUser("owner");
+  await db.delete(branches).where(and(eq(branches.id, branchId), eq(branches.treeId, me.treeId)));
   done();
   redirect("/family");
 }
@@ -212,7 +213,7 @@ export async function revokeChangeOfHead(successionId: string): Promise<FamilySt
 /* ---------- Inbox ---------- */
 
 export async function readAll() {
-  const user = await requireUser("viewer");
+  const user = await requireAccount();
   await markAllRead(user.id);
   done();
 }

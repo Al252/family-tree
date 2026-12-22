@@ -3,7 +3,7 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
-import { eq, sql } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { User, UserRole } from "@/db/schema";
 import { SESSION_COOKIE, createSessionToken, verifySessionToken } from "@/lib/session";
@@ -22,11 +22,19 @@ export const ROLE_HINTS: Record<UserRole, string> = {
   viewer: "Can look but not change anything",
 };
 
-export function hasRole(user: Pick<User, "role"> | null | undefined, min: UserRole) {
-  return !!user && RANK[user.role] >= RANK[min];
+export function hasRole(user: { role: UserRole | null } | null | undefined, min: UserRole) {
+  return !!user?.role && RANK[user.role] >= RANK[min];
 }
 
-export type SessionUser = Pick<User, "id" | "email" | "name" | "role" | "sessionVersion" | "personId">;
+/**
+ * The signed-in user and their place in the family they are looking at.
+ * treeId, role and personId are null until they belong to a family (as an active member).
+ */
+export type SessionUser = Pick<User, "id" | "email" | "name" | "sessionVersion"> & {
+  treeId: string | null;
+  role: UserRole | null;
+  personId: string | null;
+};
 
 /** The signed-in user, or null. Checked against the database once per request. */
 export const currentUser = cache(async (): Promise<SessionUser | null> => {
@@ -35,35 +43,71 @@ export const currentUser = cache(async (): Promise<SessionUser | null> => {
   await connection();
   const claims = await verifySessionToken(store.get(SESSION_COOKIE)?.value);
   if (!claims) return null;
-  const [user] = await db
-    .select({ id: schema.users.id, email: schema.users.email, name: schema.users.name, role: schema.users.role, sessionVersion: schema.users.sessionVersion, personId: schema.users.personId })
-    .from(schema.users)
-    .where(eq(schema.users.id, claims.userId));
-  if (!user || user.sessionVersion !== claims.version) return null;
-  return user;
+  const { users, treeMembers } = schema;
+  const [row] = await db
+    .select({
+      id: users.id,
+      email: users.email,
+      name: users.name,
+      sessionVersion: users.sessionVersion,
+      currentTreeId: users.currentTreeId,
+      memberTree: treeMembers.treeId,
+      role: treeMembers.role,
+      personId: treeMembers.personId,
+    })
+    .from(users)
+    .leftJoin(treeMembers, and(eq(treeMembers.userId, users.id), eq(treeMembers.treeId, users.currentTreeId), eq(treeMembers.status, "active")))
+    .where(eq(users.id, claims.userId));
+  if (!row || row.sessionVersion !== claims.version) return null;
+  let { memberTree, role, personId } = row;
+  if (!memberTree) {
+    // Not (or no longer) in their current family: fall back to any family they belong to.
+    const [other] = await db
+      .select()
+      .from(treeMembers)
+      .where(and(eq(treeMembers.userId, row.id), eq(treeMembers.status, "active")))
+      .orderBy(asc(treeMembers.createdAt))
+      .limit(1);
+    if (other) {
+      ({ treeId: memberTree, role, personId } = other);
+      await db.update(users).set({ currentTreeId: other.treeId }).where(eq(users.id, row.id));
+    }
+  }
+  return { id: row.id, email: row.email, name: row.name, sessionVersion: row.sessionVersion, treeId: memberTree ?? null, role: role ?? null, personId: personId ?? null };
 });
 
 /**
  * Every server action and data route calls this: actions can be invoked by direct POST,
  * so the proxy alone is not enough. Editing needs "editor" (the default); managing people's access needs "owner".
  */
-export async function requireUser(min: UserRole = "editor") {
+export async function requireUser(min: UserRole = "editor"): Promise<SessionUser & { treeId: string; role: UserRole }> {
   const user = await currentUser();
   if (!user) throw new Error("Not signed in");
+  if (!user.treeId || !user.role) throw new Error("Join or start a family first.");
   if (!hasRole(user, min)) throw new Error(min === "owner" ? "Only an owner can do that." : "You have view-only access.");
+  return user as SessionUser & { treeId: string; role: UserRole };
+}
+
+/** Signed in, with or without a family. */
+export async function requireAccount() {
+  const user = await currentUser();
+  if (!user) throw new Error("Not signed in");
   return user;
 }
 
-/** For pages: send signed-out visitors to the sign-in page. */
-export async function requirePageUser() {
+/** For pages: send signed-out visitors to sign in, and people without a family to find or start one. */
+export async function requirePageUser(): Promise<SessionUser & { treeId: string; role: UserRole }> {
+  const user = await currentUser();
+  if (!user) redirect("/login");
+  if (!user.treeId || !user.role) redirect("/join");
+  return user as SessionUser & { treeId: string; role: UserRole };
+}
+
+/** For pages that work without a family (joining one, account settings). */
+export async function requirePageAccount() {
   const user = await currentUser();
   if (!user) redirect("/login");
   return user;
-}
-
-export async function countUsers() {
-  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.users);
-  return n;
 }
 
 export async function startSession(user: Pick<User, "id" | "sessionVersion">) {

@@ -2,25 +2,65 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { readAll } from "@/app/actions/family";
 import { ChangeList } from "@/components/family/ChangeList";
-import { requirePageUser } from "@/server/auth";
-import { listNotifications, myRequests, requestsAwaiting } from "@/server/governance";
+import { and, eq } from "drizzle-orm";
+import { JoinRequestDecision } from "@/components/family/JoinRequestDecision";
+import { db, schema } from "@/db";
+import { requirePageAccount } from "@/server/auth";
+import { joinApprovers, listNotifications, myRequests, requestsAwaiting } from "@/server/governance";
+import { familyAccounts } from "@/server/members";
 import { settleDueSuccessions } from "@/server/succession";
-import { getTree } from "@/server/tree";
+import { loadGraph } from "@/server/tree";
 
 export const metadata = { title: "Inbox" };
 
 const fmt = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 const STATUS: Record<string, string> = { pending: "Waiting", applied: "Approved", rejected: "Declined", failed: "Approved, but failed", withdrawn: "Withdrawn" };
 
+async function JoinRequests({ treeId, meId, isOwner }: { treeId: string; meId: string; isOwner: boolean }) {
+  const pending = await db
+    .select({ userId: schema.treeMembers.userId, message: schema.treeMembers.message, branchId: schema.treeMembers.requestedBranchId, name: schema.users.name, email: schema.users.email, at: schema.treeMembers.createdAt })
+    .from(schema.treeMembers)
+    .innerJoin(schema.users, eq(schema.users.id, schema.treeMembers.userId))
+    .where(and(eq(schema.treeMembers.treeId, treeId), eq(schema.treeMembers.status, "pending")));
+  const mineToDecide = [];
+  for (const r of pending) if (isOwner || (await joinApprovers(treeId, r.branchId)).includes(meId)) mineToDecide.push(r);
+  if (!mineToDecide.length) return null;
+  const [data, accounts] = await Promise.all([loadGraph(treeId), familyAccounts(treeId)]);
+  const taken = new Set(accounts.map((a) => a.personId));
+  const people = data.people.filter((p) => !taken.has(p.id)).sort((a, b) => a.name.localeCompare(b.name)).map((p) => ({ id: p.id, name: p.name, label: p.label }));
+  return (
+    <section className="card p-6">
+      <h2 className="mb-2 text-lg font-semibold">Asking to join the family</h2>
+      <ul className="flex flex-col divide-y divide-line">
+        {mineToDecide.map((r) => (
+          <li key={r.userId} className="flex flex-col gap-3 py-3 text-sm">
+            <div>
+              <p>
+                <span className="font-semibold">{r.name}</span> <span className="text-muted">({r.email})</span> · {fmt(r.at)}
+              </p>
+              {r.message && <p className="mt-1 text-ink-2">“{r.message}”</p>}
+            </div>
+            <JoinRequestDecision userId={r.userId} people={people} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 async function Content() {
-  const me = await requirePageUser();
-  const tree = await getTree();
-  await settleDueSuccessions(tree.id);
-  const [awaiting, notes, mine] = await Promise.all([requestsAwaiting(me, tree.id), listNotifications(me.id), myRequests(me.id)]);
+  const me = await requirePageAccount();
+  if (me.treeId) await settleDueSuccessions(me.treeId);
+  const [awaiting, notes, mine] = await Promise.all([
+    me.treeId ? requestsAwaiting(me, me.treeId) : Promise.resolve([]),
+    listNotifications(me.id),
+    myRequests(me.id),
+  ]);
   const unread = notes.filter((n) => !n.readAt).length;
 
   return (
     <div className="mt-6 flex flex-col gap-6">
+      {me.treeId && <JoinRequests treeId={me.treeId} meId={me.id} isOwner={me.role === "owner"} />}
       {awaiting.length > 0 && (
         <section className="card p-6">
           <h2 className="mb-2 text-lg font-semibold">Waiting for your approval</h2>

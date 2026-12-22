@@ -36,6 +36,20 @@
       "when": 1797866085305,
       "tag": "0004_revoke_window",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797926794271,
+      "tag": "0005_families",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797926803456,
+      "tag": "0006_drop_global_roles",
+      "breakpoints": true
     }
   ]
 }

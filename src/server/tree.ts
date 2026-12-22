@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
-import { asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
 import { requirePageUser } from "@/server/auth";
 import { inferLiving, lifeSpanLabel } from "@/lib/dates";
@@ -9,17 +10,17 @@ import type { TreeFamily, TreePerson } from "@/lib/tree-layout";
 const { trees, people, families, familyChildren, events, media, mediaPeople } = schema;
 
 /**
- * The app holds one family tree for now; it is created on first use.
+ * The family the signed-in member is looking at. Each family is its own private tree.
  * Every read of family data starts here, so this is also where pages check the visitor is a
- * current member (the proxy only checks the cookie's signature, not that the account still exists).
+ * current member of it (the proxy only checks the cookie's signature), and every query is then
+ * scoped to this tree's id.
  */
-export async function getTree() {
-  await requirePageUser();
-  const [existing] = await db.select().from(trees).orderBy(asc(trees.createdAt)).limit(1);
-  if (existing) return existing;
-  const [created] = await db.insert(trees).values({ name: "Our family tree" }).returning();
-  return created;
-}
+export const getTree = cache(async () => {
+  const user = await requirePageUser();
+  const [tree] = await db.select().from(trees).where(eq(trees.id, user.treeId));
+  if (!tree) redirect("/join");
+  return tree;
+});
 
 export function displayName(p: { givenName: string; surname: string; nickname?: string | null }) {
   const name = [p.givenName, p.surname].filter(Boolean).join(" ").trim();
@@ -99,8 +100,9 @@ export const loadGraph = cache(async (treeId: string): Promise<GraphData> => {
 });
 
 export async function getPersonDetail(id: string) {
-  await requirePageUser();
-  const [person] = await db.select().from(people).where(eq(people.id, id));
+  const tree = await getTree();
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const [person] = await db.select().from(people).where(and(eq(people.id, id), eq(people.treeId, tree.id)));
   if (!person) return null;
   const [evts, photos] = await Promise.all([
     db.select().from(events).where(eq(events.personId, id)).orderBy(asc(events.dateStart), asc(events.createdAt)),

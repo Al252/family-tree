@@ -1,11 +1,12 @@
 import "server-only";
 import { cache } from "react";
-import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { Branch, ChangeRequest } from "@/db/schema";
 import { branchMembers, branchesContaining } from "@/lib/branches";
 import { FamilyGraph } from "@/lib/tree-layout";
 import type { SessionUser } from "@/server/auth";
+import { familyAccounts } from "@/server/members";
 import { loadGraph } from "@/server/tree";
 import {
   applyCreatePerson,
@@ -64,10 +65,10 @@ export async function canEditDirectly(user: SessionUser, treeId: string, personI
 
 /** Can this user approve requests in this branch? Its head and second, heads of any branch above it, and owners. */
 export async function canApproveIn(user: SessionUser, treeId: string, branchId: string) {
-  if (user.role === "owner") return true;
   const { list } = await loadBranches(treeId);
   const b = list.find((x) => x.id === branchId);
-  if (!b) return false;
+  if (!b) return false; // not this family's branch
+  if (user.role === "owner") return true;
   // Its own leaders, or leaders of any branch that contains this branch's root (and so everyone in it).
   return list.some((outer) => leadersOf(outer).includes(user.id) && outer.members.has(b.rootPersonId));
 }
@@ -128,7 +129,7 @@ export async function applyChange<K extends ChangeKind>(treeId: string, kind: K,
       await applyDeleteMedia(p.mediaId);
       break;
     case "linkAccount":
-      await applyLinkAccount(p.userId, p.personId);
+      await applyLinkAccount(treeId, p.userId, p.personId);
       break;
   }
   return null;
@@ -236,11 +237,7 @@ export async function markAllRead(userId: string) {
 
 /** Accounts linked to someone in the branch who can lead it (editors and owners; viewers can't approve edits). */
 export async function eligibleMembers(treeId: string, branch: BranchWithMembers) {
-  const linked = await db
-    .select({ id: users.id, name: users.name, personId: users.personId, role: users.role, createdAt: users.createdAt })
-    .from(users)
-    .where(or(eq(users.role, "editor"), eq(users.role, "owner")));
-  return linked.filter((u) => u.personId && branch.members.has(u.personId)).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  return (await familyAccounts(treeId)).filter((u) => u.role !== "viewer" && u.personId && branch.members.has(u.personId));
 }
 
 /** Once any branch has a head, imports (which touch the whole tree at once) are for owners only. */
@@ -248,4 +245,29 @@ export async function importAllowed(user: SessionUser, treeId: string) {
   if (user.role === "owner") return true;
   const { list } = await loadBranches(treeId);
   return !list.some((b) => leadersOf(b).length > 0);
+}
+
+/**
+ * The family's heads: its owners plus the head and second of each top-level branch (one not inside another).
+ * They are shown to people looking for their family, set its place of origin and decide join requests.
+ */
+export async function familyHeads(treeId: string) {
+  const [{ list }, accounts] = await Promise.all([loadBranchesFresh(treeId), familyAccounts(treeId)]);
+  const top = list.filter((b) => !list.some((o) => o.id !== b.id && o.members.has(b.rootPersonId) && o.members.size > b.members.size));
+  const ids = new Set([...accounts.filter((a) => a.role === "owner").map((a) => a.id), ...top.flatMap(leadersOf)]);
+  return accounts.filter((a) => ids.has(a.id));
+}
+
+export async function isFamilyHead(user: SessionUser, treeId: string) {
+  if (user.treeId === treeId && user.role === "owner") return true;
+  return (await familyHeads(treeId)).some((h) => h.id === user.id);
+}
+
+/** Who decides a request to join: the family's heads, plus the head and second of the branch the person says they belong to. */
+export async function joinApprovers(treeId: string, requestedBranchId: string | null) {
+  const heads = (await familyHeads(treeId)).map((h) => h.id);
+  if (!requestedBranchId) return heads;
+  const { list } = await loadBranchesFresh(treeId);
+  const b = list.find((x) => x.id === requestedBranchId);
+  return [...new Set([...heads, ...(b ? leadersOf(b) : [])])];
 }

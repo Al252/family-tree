@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { hasRole, requirePageUser } from "@/server/auth";
+import { hasRole, requirePageAccount } from "@/server/auth";
 import { BellIcon, LogoMark, SearchIcon } from "@/components/icons";
 import { unreadCount } from "@/server/governance";
 import { NavLinks } from "@/components/NavLinks";
@@ -45,7 +45,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
 /** "Add person" for editors, and who is signed in. Reads the session, so it streams in. */
 async function HeaderActions() {
-  const me = await requirePageUser();
+  const me = await requirePageAccount();
   const initials = me.name
     .split(/\s+/)
     .filter(Boolean)

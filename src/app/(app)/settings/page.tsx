@@ -4,34 +4,38 @@ import { connection } from "next/server";
 import { asc, eq, and, isNull, gt } from "drizzle-orm";
 import { logout, logoutEverywhere } from "@/app/actions/auth";
 import { changeRole, removeMember, revokeInvite } from "@/app/actions/members";
-import { renameTree } from "@/app/actions/settings";
 import { PasswordForm, ProfileForm } from "@/components/account/AccountForms";
 import { InviteForm, ResetLinkButton, RoleSelect } from "@/components/account/MemberControls";
 import { ConfirmButton } from "@/components/people/ConfirmButton";
 import { db, schema } from "@/db";
-import { familyPasswordSet } from "@/lib/session";
-import { ROLE_HINTS, ROLE_LABELS, hasRole, requirePageUser } from "@/server/auth";
+import { ROLE_HINTS, ROLE_LABELS, currentUser, hasRole, requirePageAccount } from "@/server/auth";
+import { FamilyForm } from "@/components/family/FamilyForm";
+import { familyHeads } from "@/server/governance";
+import { familyAccounts } from "@/server/members";
 import { checkStorage } from "@/server/storage";
 import { countPeople, getTree } from "@/server/tree";
 
 export const metadata = { title: "Settings" };
 
 async function TreeSettings() {
-  const me = await requirePageUser();
+  const me = await currentUser();
+  if (!me?.treeId) return null;
   const tree = await getTree();
   const n = await countPeople(tree.id);
+  const heads = await familyHeads(tree.id);
+  const canEdit = me.role === "owner" || heads.some((h) => h.id === me.id);
   return (
-    <form action={renameTree} className="card flex flex-col gap-3 p-6">
-      <h2 className="text-lg font-semibold">Tree</h2>
-      <label htmlFor="tree-name" className="label">
-        Name
-      </label>
-      <div className="flex gap-2">
-        <input id="tree-name" name="name" defaultValue={tree.name} className="field" required disabled={!hasRole(me, "editor")} />
-        {hasRole(me, "editor") && <button className="btn-primary">Save</button>}
+    <section className="card flex flex-col gap-4 p-6">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold">Family</h2>
+        <span className="text-sm text-muted">{n} people</span>
       </div>
-      <p className="text-sm text-muted">{n} people</p>
-    </form>
+      <FamilyForm name={tree.name} surname={tree.surname ?? ""} origin={tree.origin ?? ""} canEdit={canEdit} />
+      <p className="text-xs text-muted">
+        Family heads: {heads.map((h) => h.name).join(", ") || "none yet"}. People outside the family only see the name, surname, place of
+        origin and heads, never the tree.
+      </p>
+    </section>
   );
 }
 
@@ -57,6 +61,8 @@ export default function SettingsPage() {
 
 async function StorageSettings() {
   await connection();
+  const me = await currentUser();
+  if (me?.role !== "owner") return null;
   const r = await checkStorage();
   return (
     <section className="card p-6">
@@ -81,24 +87,33 @@ async function StorageSettings() {
 }
 
 async function AccountSettings() {
-  const me = await requirePageUser();
+  const me = await requirePageAccount();
   return (
     <section className="card flex flex-col gap-6 p-6">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-lg font-semibold">Your account</h2>
-        <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-xs font-medium text-accent-strong" title={ROLE_HINTS[me.role]}>
-          {ROLE_LABELS[me.role]}
-        </span>
+        {me.role && (
+          <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-xs font-medium text-accent-strong" title={ROLE_HINTS[me.role]}>
+            {ROLE_LABELS[me.role]}
+          </span>
+        )}
       </div>
       <ProfileForm name={me.name} email={me.email} />
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5 text-sm">
         <span>
           <span className="font-semibold">You on the tree: </span>
-          {me.personId ? "linked" : <span className="text-muted">not linked yet</span>}
+          {!me.treeId ? <span className="text-muted">you’re not in a family yet</span> : me.personId ? "linked" : <span className="text-muted">not linked yet</span>}
         </span>
-        <Link href="/me" className="btn-secondary">
-          {me.personId ? "View" : "Find yourself"}
-        </Link>
+        <div className="flex gap-2">
+          {me.treeId && (
+            <Link href="/me" className="btn-secondary">
+              {me.personId ? "View" : "Find yourself"}
+            </Link>
+          )}
+          <Link href="/join" className="btn-secondary">
+            Your families
+          </Link>
+        </div>
       </div>
       <div className="border-t border-line pt-5">
         <h3 className="mb-3 text-sm font-semibold">Password</h3>
@@ -117,12 +132,10 @@ async function AccountSettings() {
 }
 
 async function MembersSettings() {
-  const me = await requirePageUser();
-  const { users, accountTokens } = schema;
-  const members = await db
-    .select({ id: users.id, name: users.name, email: users.email, role: users.role, lastSignInAt: users.lastSignInAt })
-    .from(users)
-    .orderBy(asc(users.createdAt));
+  const me = await currentUser();
+  if (!me?.treeId) return null;
+  const { accountTokens } = schema;
+  const members = await familyAccounts(me.treeId);
 
   if (!hasRole(me, "owner")) {
     return (
@@ -144,7 +157,7 @@ async function MembersSettings() {
   const invites = await db
     .select()
     .from(accountTokens)
-    .where(and(eq(accountTokens.kind, "invite"), isNull(accountTokens.usedAt), gt(accountTokens.expiresAt, new Date())))
+    .where(and(eq(accountTokens.kind, "invite"), eq(accountTokens.treeId, me.treeId), isNull(accountTokens.usedAt), gt(accountTokens.expiresAt, new Date())))
     .orderBy(asc(accountTokens.createdAt));
   const owners = members.filter((m) => m.role === "owner").length;
   const fmt = (d: Date | null) => (d ? d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "never");
@@ -213,12 +226,6 @@ async function MembersSettings() {
         </div>
       )}
 
-      {familyPasswordSet() && (
-        <p className="rounded-xl bg-ground p-3 text-xs text-muted">
-          The old family password (APP_PASSWORD) still lets anyone who knows it create an editor account. Once everyone has an
-          account, remove APP_PASSWORD in Vercel to allow invite links only.
-        </p>
-      )}
     </section>
   );
 }

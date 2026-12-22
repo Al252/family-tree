@@ -10,7 +10,7 @@ import { deleteStored } from "@/server/storage";
  * or store the same payload as a change request that a family head approves later.
  */
 
-const { people, events, families, familyChildren, media, mediaPeople, users } = schema;
+const { people, events, families, familyChildren, media, mediaPeople, treeMembers } = schema;
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /** A person form's fields as plain strings, so they can be saved as JSON and replayed. */
@@ -89,8 +89,8 @@ export async function applyCreatePerson(treeId: string, f: Fields, linkUserId?: 
     }
     if (of) await link(tx, treeId, relation, of, id, familyId);
     if (linkUserId) {
-      const [taken] = await tx.select({ id: users.id }).from(users).where(eq(users.personId, id));
-      if (!taken) await tx.update(users).set({ personId: id, updatedAt: new Date() }).where(eq(users.id, linkUserId));
+      const [taken] = await tx.select({ id: treeMembers.userId }).from(treeMembers).where(eq(treeMembers.personId, id));
+      if (!taken) await tx.update(treeMembers).set({ personId: id }).where(and(eq(treeMembers.treeId, treeId), eq(treeMembers.userId, linkUserId)));
     }
     return id;
   });
@@ -167,10 +167,10 @@ export async function applyDeleteMedia(mediaId: string) {
   await deleteStored(m.storageKey, m.thumbKey);
 }
 
-export async function applyLinkAccount(userId: string, personId: string) {
+export async function applyLinkAccount(treeId: string, userId: string, personId: string) {
   await db.transaction(async (tx) => {
-    const [taken] = await tx.select({ id: users.id }).from(users).where(eq(users.personId, personId));
+    const [taken] = await tx.select({ id: treeMembers.userId }).from(treeMembers).where(eq(treeMembers.personId, personId));
     if (taken && taken.id !== userId) throw new Error("Someone else’s account is already linked to this person.");
-    await tx.update(users).set({ personId, updatedAt: new Date() }).where(eq(users.id, userId));
+    await tx.update(treeMembers).set({ personId }).where(and(eq(treeMembers.treeId, treeId), eq(treeMembers.userId, userId)));
   });
 }

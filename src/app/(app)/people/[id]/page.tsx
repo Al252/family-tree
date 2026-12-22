@@ -15,13 +15,14 @@ import { ConfirmButton } from "@/components/people/ConfirmButton";
 import { PhotoUpload } from "@/components/people/PhotoUpload";
 import { inferLiving } from "@/lib/dates";
 import { FamilyGraph } from "@/lib/tree-layout";
-import { eq, inArray } from "drizzle-orm";
+import { inArray } from "drizzle-orm";
 import { linkMe } from "@/app/actions/family";
 import { ChangeList } from "@/components/family/ChangeList";
 import { RunButton } from "@/components/family/RunButton";
 import { db, schema } from "@/db";
 import { branchesContaining } from "@/lib/branches";
 import { hasRole, requirePageUser } from "@/server/auth";
+import { familyAccounts } from "@/server/members";
 import { canApproveIn, canEditDirectly, governingBranch, loadBranches, pendingForPerson } from "@/server/governance";
 import { displayName, getPersonDetail, getTree, loadGraph, mediaUrl } from "@/server/tree";
 
@@ -62,7 +63,7 @@ async function ProfileContent({
   const canDecideHere = governing ? await canApproveIn(me, tree.id, governing.id) : false;
   const pending = await pendingForPerson(id);
   const visiblePending = canDecideHere ? pending : pending.filter((r) => r.cr.requestedBy === me.id);
-  const [linkedAccount] = await db.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).where(eq(schema.users.personId, id));
+  const linkedAccount = (await familyAccounts(tree.id)).find((a) => a.personId === id);
   const leaderIds = governing ? [governing.headUserId, governing.secondUserId].filter((x): x is string => !!x) : [];
   const leaderNames = leaderIds.length
     ? (await db.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).where(inArray(schema.users.id, leaderIds))).map((u) => u.name)

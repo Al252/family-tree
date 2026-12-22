@@ -29,6 +29,32 @@ const str = (fd: FormData, k: string) => {
 };
 const opt = (fd: FormData, k: string) => str(fd, k) || null;
 
+const UUID = /^[0-9a-f-]{36}$/i;
+const notFound = () => new Error("Not found in this family.");
+
+/** Every id that comes from the browser must belong to the signed-in member's family. */
+async function assertPeople(treeId: string, ...ids: (string | null | undefined)[]) {
+  for (const id of ids) {
+    if (!id) continue;
+    if (!UUID.test(id)) throw notFound();
+    const [p] = await db.select({ id: people.id }).from(people).where(and(eq(people.id, id), eq(people.treeId, treeId)));
+    if (!p) throw notFound();
+  }
+}
+
+async function assertFamily(treeId: string, familyId: string | null | undefined) {
+  if (!familyId) return;
+  if (!UUID.test(familyId)) throw notFound();
+  const [f] = await db.select({ id: families.id }).from(families).where(and(eq(families.id, familyId), eq(families.treeId, treeId)));
+  if (!f) throw notFound();
+}
+
+async function assertMedia(treeId: string, mediaId: string) {
+  if (!UUID.test(mediaId)) throw notFound();
+  const [m] = await db.select({ id: media.id }).from(media).where(and(eq(media.id, mediaId), eq(media.treeId, treeId)));
+  if (!m) throw notFound();
+}
+
 async function nameOf(personId: string | null) {
   if (!personId) return "someone";
   const [p] = await db.select().from(people).where(eq(people.id, personId));
@@ -45,6 +71,12 @@ export async function createPerson(_prev: FormState, fd: FormData): Promise<Form
   const of = opt(fd, "of");
   const existingId = opt(fd, "existingId");
   if (of && !RELATIONS.includes(relation)) return { error: "Unknown relationship." };
+  try {
+    await assertPeople(tree.id, of, existingId);
+    await assertFamily(tree.id, opt(fd, "familyId"));
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
   if (!existingId) {
     const err = validatePerson(readPerson(fields));
     if (err) return { error: err };
@@ -69,6 +101,7 @@ export async function createPerson(_prev: FormState, fd: FormData): Promise<Form
 export async function updatePerson(id: string, _prev: FormState, fd: FormData): Promise<FormState> {
   const user = await requireUser();
   const tree = await getTree();
+  await assertPeople(tree.id, id);
   const fields = fieldsFromForm(fd);
   const err = validatePerson(readPerson(fields));
   if (err) return { error: err };
@@ -86,6 +119,7 @@ export async function updatePerson(id: string, _prev: FormState, fd: FormData): 
 export async function deletePerson(id: string) {
   const user = await requireUser();
   const tree = await getTree();
+  await assertPeople(tree.id, id);
   const outcome = await gateChange(user, tree.id, { kind: "deletePerson", personId: id, payload: { personId: id }, summary: `delete ${await nameOf(id)} from the tree` });
   revalidatePath("/", "layout");
   redirect(outcome.queued ? `/people/${id}?pending=1` : "/tree");
@@ -99,6 +133,8 @@ async function familyPartners(familyId: string) {
 export async function removeParentLink(familyId: string, childId: string) {
   const user = await requireUser();
   const tree = await getTree();
+  await assertFamily(tree.id, familyId);
+  await assertPeople(tree.id, childId);
   await gateChange(user, tree.id, {
     kind: "removeParentLink",
     personId: childId,
@@ -111,6 +147,8 @@ export async function removeParentLink(familyId: string, childId: string) {
 export async function removePartnerLink(familyId: string, personId: string) {
   const user = await requireUser();
   const tree = await getTree();
+  await assertFamily(tree.id, familyId);
+  await assertPeople(tree.id, personId);
   const f = await familyPartners(familyId);
   const other = f ? (f.partner1Id === personId ? f.partner2Id : f.partner1Id) : null;
   await gateChange(user, tree.id, {
@@ -125,6 +163,7 @@ export async function removePartnerLink(familyId: string, personId: string) {
 export async function setFamilyType(familyId: string, type: "married" | "partners" | "divorced" | "unknown") {
   const user = await requireUser();
   const tree = await getTree();
+  await assertFamily(tree.id, familyId);
   const f = await familyPartners(familyId);
   const pid = f?.partner1Id ?? f?.partner2Id ?? null;
   await gateChange(user, tree.id, { kind: "setFamilyType", personId: pid, payload: { familyId, type }, summary: `mark ${await nameOf(pid)}’s partnership as ${type}` });
@@ -134,6 +173,8 @@ export async function setFamilyType(familyId: string, type: "married" | "partner
 export async function setChildRelation(familyId: string, childId: string, relation: "biological" | "adopted" | "step" | "foster") {
   const user = await requireUser();
   const tree = await getTree();
+  await assertFamily(tree.id, familyId);
+  await assertPeople(tree.id, childId);
   await gateChange(user, tree.id, {
     kind: "setChildRelation",
     personId: childId,
@@ -149,7 +190,7 @@ export async function uploadPhotos(personId: string, _prev: FormState, fd: FormD
   const files = fd.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
   if (!files.length) return { error: "Choose at least one photo." };
   const caption = opt(fd, "caption");
-  const [person] = await db.select().from(people).where(eq(people.id, personId));
+  const [person] = UUID.test(personId) ? await db.select().from(people).where(and(eq(people.id, personId), eq(people.treeId, tree.id))) : [];
   if (!person) return { error: "Person not found." };
   try {
     for (const file of files) {
@@ -173,19 +214,26 @@ export async function uploadPhotos(personId: string, _prev: FormState, fd: FormD
 
 export async function setProfilePhoto(personId: string, mediaId: string | null) {
   await requireUser();
+  const tree = await getTree();
+  await assertPeople(tree.id, personId);
+  if (mediaId) await assertMedia(tree.id, mediaId);
   await db.update(people).set({ profileMediaId: mediaId, updatedAt: new Date() }).where(eq(people.id, personId));
   revalidatePath("/", "layout");
 }
 
 export async function tagPerson(mediaId: string, fd: FormData) {
   await requireUser();
+  const tree = await getTree();
   const personId = str(fd, "personId");
+  await assertMedia(tree.id, mediaId);
+  await assertPeople(tree.id, personId);
   if (personId) await db.insert(mediaPeople).values({ mediaId, personId }).onConflictDoNothing();
   revalidatePath("/", "layout");
 }
 
 export async function untagPerson(mediaId: string, personId: string) {
   await requireUser();
+  await assertMedia((await getTree()).id, mediaId);
   await db.delete(mediaPeople).where(and(eq(mediaPeople.mediaId, mediaId), eq(mediaPeople.personId, personId)));
   revalidatePath("/", "layout");
 }
@@ -193,7 +241,8 @@ export async function untagPerson(mediaId: string, personId: string) {
 export async function deleteMedia(mediaId: string) {
   const user = await requireUser();
   const tree = await getTree();
-  const [m] = await db.select().from(media).where(eq(media.id, mediaId));
+  if (!UUID.test(mediaId)) return;
+  const [m] = await db.select().from(media).where(and(eq(media.id, mediaId), eq(media.treeId, tree.id)));
   if (!m) return;
   const [tag] = await db.select({ personId: mediaPeople.personId }).from(mediaPeople).where(eq(mediaPeople.mediaId, mediaId)).limit(1);
   const who = tag ? await nameOf(tag.personId) : null;
@@ -208,6 +257,7 @@ export async function deleteMedia(mediaId: string) {
 
 export async function updateCaption(mediaId: string, fd: FormData) {
   await requireUser();
+  await assertMedia((await getTree()).id, mediaId);
   await db.update(media).set({ caption: opt(fd, "caption"), updatedAt: new Date() }).where(eq(media.id, mediaId));
   revalidatePath("/", "layout");
 }
@@ -215,9 +265,10 @@ export async function updateCaption(mediaId: string, fd: FormData) {
 /** Ids of families where the person is a partner, with the other partner's id, for the "add child with…" picker. */
 export async function partnerFamiliesOf(personId: string) {
   await requireUser("viewer");
+  const tree = await getTree();
   return db
     .select({ id: families.id, partner1Id: families.partner1Id, partner2Id: families.partner2Id })
     .from(families)
-    .where(or(eq(families.partner1Id, personId), eq(families.partner2Id, personId)));
+    .where(and(eq(families.treeId, tree.id), or(eq(families.partner1Id, personId), eq(families.partner2Id, personId))));
 }
 

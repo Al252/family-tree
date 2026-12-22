@@ -127,6 +127,7 @@ export async function revokeSuccession(user: SessionUser, treeId: string, succes
   if (!s || s.status !== "completed" || !s.revocableUntil || s.revocableUntil.getTime() <= Date.now()) {
     throw new Error(`This can no longer be revoked: the ${REVOKE_DAYS}-day window has passed.`);
   }
+  await getBranch(treeId, s.branchId); // must be this family's
   if (![s.previousHeadUserId, s.previousSecondUserId].includes(user.id) && user.role !== "owner") {
     throw new Error("Only the previous head or second can revoke this.");
   }
@@ -211,6 +212,7 @@ export async function respondToSuccession(user: SessionUser, treeId: string, suc
 export async function cancelSuccession(user: SessionUser, treeId: string, successionId: string) {
   const [s] = await db.select().from(successions).where(eq(successions.id, successionId));
   if (!s || !["voting", "awaiting_heads"].includes(s.status)) return;
+  await getBranch(treeId, s.branchId); // must be this family's
   if (s.startedBy !== user.id && user.role !== "owner") throw new Error("Only whoever started this can cancel it.");
   await db
     .update(successions)

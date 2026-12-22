@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { and, eq, isNotNull } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { unlinkMe } from "@/app/actions/family";
 import { Avatar } from "@/components/Avatar";
 import { PickMe } from "@/components/family/PickMe";
 import { db, schema } from "@/db";
 import { requirePageUser } from "@/server/auth";
+import { familyAccounts } from "@/server/members";
 import { getTree, loadGraph } from "@/server/tree";
 
 export const metadata = { title: "You on the tree" };
@@ -53,7 +54,7 @@ async function Content() {
     );
   }
 
-  const linked = await db.select({ personId: schema.users.personId }).from(schema.users).where(isNotNull(schema.users.personId));
+  const linked = await familyAccounts(tree.id);
   const taken = new Set(linked.map((l) => l.personId));
   const waitingName = waiting?.personId ? data.people.find((p) => p.id === waiting.personId)?.name : null;
   return (

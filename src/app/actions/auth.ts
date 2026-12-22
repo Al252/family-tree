@@ -4,11 +4,10 @@ import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db, schema } from "@/db";
-import { checkFamilyPassword, familyPasswordSet } from "@/lib/session";
-import { endSession, requireUser, startSession } from "@/server/auth";
+import { endSession, requireAccount, startSession } from "@/server/auth";
 import { dummyHash, hashPassword, hashToken, passwordProblem, verifyPassword } from "@/server/passwords";
 
-const { users, accountTokens } = schema;
+const { users, accountTokens, treeMembers } = schema;
 
 export interface AuthState {
   error?: string;
@@ -61,17 +60,14 @@ async function findInvite(token: string) {
 }
 
 /**
- * Create an account. Three ways in:
- * - nobody has an account yet: this person becomes the owner (needs the family password if APP_PASSWORD is set);
- * - an invite link from an owner, which sets the role;
- * - the family password, while APP_PASSWORD is set, which makes an editor (everyone with it could edit before).
+ * Create an account. Anyone can sign up. With an invite link they join that family straight away;
+ * otherwise they go on to find their family (by surname) or start a new one.
  */
 export async function signup(_prev: AuthState, fd: FormData): Promise<AuthState> {
   const name = str(fd, "name");
   const email = normalizeEmail(str(fd, "email"));
   const password = String(fd.get("password") ?? "");
   const inviteToken = str(fd, "invite");
-  const familyPassword = String(fd.get("familyPassword") ?? "");
 
   const fields = { name, email };
   if (!name) return { error: "Enter your name.", fields };
@@ -82,39 +78,15 @@ export async function signup(_prev: AuthState, fd: FormData): Promise<AuthState>
 
   const invite = await findInvite(inviteToken);
   if (inviteToken && !invite) return { error: "This invite link has expired or was already used. Ask for a new one.", fields };
-  const familyOk = !invite && familyPasswordSet() && (await checkFamilyPassword(familyPassword));
 
   const passwordHash = await hashPassword(password);
   let created: typeof users.$inferSelect;
   try {
     created = await db.transaction(async (tx) => {
-      // Serialise sign-ups so two people can't both become the first owner.
-      await tx.execute(sql`lock table ${users} in share row exclusive mode`);
-      const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(users);
-      let role: "owner" | "editor" | "viewer";
-      if (n === 0) {
-        if (familyPasswordSet() && !familyOk) throw new Error("Enter the family password to set up the first account.");
-        role = "owner";
-      } else if (invite) {
-        role = invite.role ?? "viewer";
-      } else if (familyOk) {
-        role = "editor";
-      } else {
-        throw new Error(
-          familyPasswordSet() ? "That family password is not right." : "You need an invite link from the tree’s owner to join.",
-        );
-      }
       const [exists] = await tx.select({ id: users.id }).from(users).where(eq(users.email, email));
       if (exists) throw new Error("There is already an account with that email. Sign in instead.");
-      const [row] = await tx.insert(users).values({ name, email, passwordHash, role }).returning();
-      if (invite) {
-        const used = await tx
-          .update(accountTokens)
-          .set({ usedAt: new Date() })
-          .where(and(eq(accountTokens.id, invite.id), isNull(accountTokens.usedAt)))
-          .returning({ id: accountTokens.id });
-        if (!used.length) throw new Error("This invite link was just used. Ask for a new one.");
-      }
+      const [row] = await tx.insert(users).values({ name, email, passwordHash }).returning();
+      if (invite) await useInvite(tx, invite, row.id);
       return row;
     });
   } catch (e) {
@@ -122,8 +94,39 @@ export async function signup(_prev: AuthState, fd: FormData): Promise<AuthState>
   }
   await startSession(created);
   const next = safeNext(str(fd, "next"));
-  // New members first find themselves on the tree.
-  redirect(next === "/tree" ? "/me" : next);
+  // Invited members find themselves on the tree; everyone else finds or starts their family.
+  redirect(invite ? (next === "/tree" ? "/me" : next) : "/join");
+}
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+async function useInvite(tx: Tx, invite: NonNullable<Awaited<ReturnType<typeof findInvite>>>, userId: string) {
+  if (!invite.treeId) throw new Error("This invite link is not for a family any more.");
+  const used = await tx
+    .update(accountTokens)
+    .set({ usedAt: new Date() })
+    .where(and(eq(accountTokens.id, invite.id), isNull(accountTokens.usedAt)))
+    .returning({ id: accountTokens.id });
+  if (!used.length) throw new Error("This invite link was just used. Ask for a new one.");
+  await tx
+    .insert(treeMembers)
+    .values({ treeId: invite.treeId, userId, role: invite.role ?? "viewer", status: "active" })
+    .onConflictDoUpdate({ target: [treeMembers.treeId, treeMembers.userId], set: { status: "active", role: invite.role ?? "viewer" } });
+  await tx.update(users).set({ currentTreeId: invite.treeId }).where(eq(users.id, userId));
+}
+
+/** A signed-in member opens an invite to another family. */
+export async function acceptInvite(token: string): Promise<AuthState> {
+  const me = await requireAccount();
+  const invite = await findInvite(token);
+  if (!invite) return { error: "This invite link has expired or was already used. Ask for a new one." };
+  try {
+    await db.transaction((tx) => useInvite(tx, invite, me.id));
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Could not join." };
+  }
+  revalidatePath("/", "layout");
+  redirect("/me");
 }
 
 export async function logout() {
@@ -133,7 +136,7 @@ export async function logout() {
 
 /** Sign out on every device, including this one. */
 export async function logoutEverywhere() {
-  const user = await requireUser("viewer");
+  const user = await requireAccount();
   await db
     .update(users)
     .set({ sessionVersion: sql`${users.sessionVersion} + 1` })
@@ -143,7 +146,7 @@ export async function logoutEverywhere() {
 }
 
 export async function updateProfile(_prev: AuthState, fd: FormData): Promise<AuthState> {
-  const user = await requireUser("viewer");
+  const user = await requireAccount();
   const name = str(fd, "name");
   const email = normalizeEmail(str(fd, "email"));
   if (!name || name.length > 100) return { error: "Enter your name." };
@@ -156,7 +159,7 @@ export async function updateProfile(_prev: AuthState, fd: FormData): Promise<Aut
 }
 
 export async function changePassword(_prev: AuthState, fd: FormData): Promise<AuthState> {
-  const me = await requireUser("viewer");
+  const me = await requireAccount();
   const current = String(fd.get("current") ?? "");
   const next = String(fd.get("password") ?? "");
   const [user] = await db.select().from(users).where(eq(users.id, me.id));
