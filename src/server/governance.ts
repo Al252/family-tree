@@ -1,0 +1,273 @@
+import "server-only";
+import { cache } from "react";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { db, schema } from "@/db";
+import type { Branch, ChangeRequest } from "@/db/schema";
+import { branchMembers, branchesContaining } from "@/lib/branches";
+import { FamilyGraph } from "@/lib/tree-layout";
+import type { SessionUser } from "@/server/auth";
+import { familyAccounts } from "@/server/members";
+import { loadGraph } from "@/server/tree";
+import {
+  applyCreatePerson,
+  applyDeleteMedia,
+  applyDeletePerson,
+  applyLinkAccount,
+  applyRemoveParentLink,
+  applyRemovePartnerLink,
+  applySetChildRelation,
+  applySetFamilyType,
+  applyUpdatePerson,
+  type Fields,
+} from "@/server/mutations";
+
+/**
+ * Family heads: who must approve an edit, and the notifications that go with it.
+ *
+ * An edit to a person is governed by the innermost branch containing them that has a head or second.
+ * It applies straight away when made by the tree's owner, by the head or second of any branch containing
+ * that person (heads manage everyone below them too), or by someone editing their own linked profile.
+ * Otherwise it waits as a change request. People outside every branch are edited directly, as before.
+ */
+
+const { branches, changeRequests, notifications, users } = schema;
+
+export type BranchWithMembers = Branch & { members: Set<string> };
+
+/** Branches with their members, read fresh. Use this where branch leaders may just have changed. */
+export async function loadBranchesFresh(treeId: string): Promise<{ list: BranchWithMembers[]; graph: FamilyGraph }> {
+  const [rows, data] = await Promise.all([db.select().from(branches).where(eq(branches.treeId, treeId)), loadGraph(treeId)]);
+  const graph = new FamilyGraph(data.people, data.families);
+  return { list: rows.map((b) => ({ ...b, members: branchMembers(graph, b.rootPersonId) })), graph };
+}
+
+/** The same, once per request. Pages settle due successions before their first read, so this is current. */
+export const loadBranches = cache(loadBranchesFresh);
+
+export function leadersOf(b: Pick<Branch, "headUserId" | "secondUserId">) {
+  return [b.headUserId, b.secondUserId].filter((x): x is string => !!x);
+}
+
+export async function governingBranch(treeId: string, personId: string) {
+  const { list } = await loadBranches(treeId);
+  return branchesContaining(list, personId).find((b) => leadersOf(b).length > 0) ?? null;
+}
+
+/** Can this user change this person without asking anyone? */
+export async function canEditDirectly(user: SessionUser, treeId: string, personId: string | null, opts: { selfEdit?: boolean } = {}) {
+  if (user.role === "owner" || !personId) return true;
+  if (opts.selfEdit && user.personId === personId) return true;
+  const { list } = await loadBranches(treeId);
+  const containing = branchesContaining(list, personId);
+  if (!containing.some((b) => leadersOf(b).length > 0)) return true;
+  return containing.some((b) => leadersOf(b).includes(user.id));
+}
+
+/** Can this user approve requests in this branch? Its head and second, heads of any branch above it, and owners. */
+export async function canApproveIn(user: SessionUser, treeId: string, branchId: string) {
+  const { list } = await loadBranches(treeId);
+  const b = list.find((x) => x.id === branchId);
+  if (!b) return false; // not this family's branch
+  if (user.role === "owner") return true;
+  // Its own leaders, or leaders of any branch that contains this branch's root (and so everyone in it).
+  return list.some((outer) => leadersOf(outer).includes(user.id) && outer.members.has(b.rootPersonId));
+}
+
+export async function notify(userIds: (string | null | undefined)[], text: string, href?: string) {
+  const ids = [...new Set(userIds.filter((x): x is string => !!x))];
+  if (!ids.length) return;
+  await db.insert(notifications).values(ids.map((userId) => ({ userId, text, href: href ?? null })));
+}
+
+export type ChangeKind =
+  | "createPerson"
+  | "updatePerson"
+  | "deletePerson"
+  | "removeParentLink"
+  | "removePartnerLink"
+  | "setFamilyType"
+  | "setChildRelation"
+  | "deleteMedia"
+  | "linkAccount";
+
+type Payloads = {
+  createPerson: { fields: Fields; linkUserId?: string | null };
+  updatePerson: { personId: string; fields: Fields };
+  deletePerson: { personId: string };
+  removeParentLink: { familyId: string; childId: string };
+  removePartnerLink: { familyId: string; personId: string };
+  setFamilyType: { familyId: string; type: "married" | "partners" | "divorced" | "unknown" };
+  setChildRelation: { familyId: string; childId: string; relation: "biological" | "adopted" | "step" | "foster" };
+  deleteMedia: { mediaId: string };
+  linkAccount: { userId: string; personId: string };
+};
+
+export async function applyChange<K extends ChangeKind>(treeId: string, kind: K, payload: Payloads[K]): Promise<string | null> {
+  const p = payload as Payloads[ChangeKind] & Record<string, never>;
+  switch (kind) {
+    case "createPerson":
+      return applyCreatePerson(treeId, p.fields, p.linkUserId);
+    case "updatePerson":
+      await applyUpdatePerson(treeId, p.personId, p.fields);
+      break;
+    case "deletePerson":
+      await applyDeletePerson(treeId, p.personId);
+      break;
+    case "removeParentLink":
+      await applyRemoveParentLink(treeId, p.familyId, p.childId);
+      break;
+    case "removePartnerLink":
+      await applyRemovePartnerLink(treeId, p.familyId, p.personId);
+      break;
+    case "setFamilyType":
+      await applySetFamilyType(p.familyId, p.type);
+      break;
+    case "setChildRelation":
+      await applySetChildRelation(p.familyId, p.childId, p.relation);
+      break;
+    case "deleteMedia":
+      await applyDeleteMedia(p.mediaId);
+      break;
+    case "linkAccount":
+      await applyLinkAccount(treeId, p.userId, p.personId);
+      break;
+  }
+  return null;
+}
+
+/**
+ * Apply an edit now if the user may, or file it for the branch head. Returns whether it was queued,
+ * and for a direct createPerson, the new person's id.
+ */
+export async function gateChange<K extends ChangeKind>(
+  user: SessionUser,
+  treeId: string,
+  req: { kind: K; personId: string | null; payload: Payloads[K]; summary: string; selfEdit?: boolean },
+): Promise<{ queued: false; result: string | null } | { queued: true; approvers: string[] }> {
+  if (await canEditDirectly(user, treeId, req.personId, { selfEdit: req.selfEdit })) {
+    return { queued: false, result: await applyChange(treeId, req.kind, req.payload) };
+  }
+  const branch = (await governingBranch(treeId, req.personId!))!;
+  await db.insert(changeRequests).values({
+    branchId: branch.id,
+    personId: req.personId,
+    requestedBy: user.id,
+    kind: req.kind,
+    payload: req.payload,
+    summary: req.summary,
+  });
+  const approvers = leadersOf(branch);
+  await notify(approvers, `${user.name} asked to ${req.summary}. It needs your approval.`, "/inbox");
+  return { queued: true, approvers };
+}
+
+/** Pending requests this user can decide, newest first. */
+export async function requestsAwaiting(user: SessionUser, treeId: string) {
+  const { list } = await loadBranches(treeId);
+  const ids: string[] = [];
+  for (const b of list) if (await canApproveIn(user, treeId, b.id)) ids.push(b.id);
+  if (!ids.length) return [];
+  return db
+    .select({ cr: changeRequests, requester: users.name })
+    .from(changeRequests)
+    .innerJoin(users, eq(users.id, changeRequests.requestedBy))
+    .where(and(eq(changeRequests.status, "pending"), inArray(changeRequests.branchId, ids)))
+    .orderBy(desc(changeRequests.createdAt));
+}
+
+export async function pendingForPerson(personId: string) {
+  return db
+    .select({ cr: changeRequests, requester: users.name })
+    .from(changeRequests)
+    .innerJoin(users, eq(users.id, changeRequests.requestedBy))
+    .where(and(eq(changeRequests.status, "pending"), eq(changeRequests.personId, personId)))
+    .orderBy(desc(changeRequests.createdAt));
+}
+
+export async function myRequests(userId: string) {
+  return db
+    .select()
+    .from(changeRequests)
+    .where(eq(changeRequests.requestedBy, userId))
+    .orderBy(desc(changeRequests.createdAt))
+    .limit(20);
+}
+
+export async function decideChange(user: SessionUser, treeId: string, cr: ChangeRequest, approve: boolean) {
+  if (cr.status !== "pending") throw new Error("This request was already decided.");
+  if (!(await canApproveIn(user, treeId, cr.branchId))) throw new Error("Only this branch’s head or second can decide this.");
+  const claimed = await db
+    .update(changeRequests)
+    .set({ status: approve ? "applied" : "rejected", decidedBy: user.id, decidedAt: new Date() })
+    .where(and(eq(changeRequests.id, cr.id), eq(changeRequests.status, "pending")))
+    .returning({ id: changeRequests.id });
+  if (!claimed.length) throw new Error("This request was already decided.");
+  if (approve) {
+    try {
+      await applyChange(treeId, cr.kind as ChangeKind, cr.payload as never);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Could not apply.";
+      await db.update(changeRequests).set({ status: "failed", error: msg }).where(eq(changeRequests.id, cr.id));
+      await notify([cr.requestedBy], `Your request to ${cr.summary} was approved by ${user.name} but could not be applied: ${msg}`, "/inbox");
+      return;
+    }
+  }
+  await notify(
+    [cr.requestedBy],
+    `${user.name} ${approve ? "approved" : "declined"} your request to ${cr.summary}.`,
+    cr.personId && approve ? `/people/${cr.personId}` : "/inbox",
+  );
+}
+
+export async function unreadCount(userId: string) {
+  const [{ n }] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(notifications)
+    .where(and(eq(notifications.userId, userId), isNull(notifications.readAt)));
+  return n;
+}
+
+export async function listNotifications(userId: string) {
+  return db.select().from(notifications).where(eq(notifications.userId, userId)).orderBy(desc(notifications.createdAt)).limit(50);
+}
+
+export async function markAllRead(userId: string) {
+  await db.update(notifications).set({ readAt: new Date() }).where(and(eq(notifications.userId, userId), isNull(notifications.readAt)));
+}
+
+/** Accounts linked to someone in the branch who can lead it (editors and owners; viewers can't approve edits). */
+export async function eligibleMembers(treeId: string, branch: BranchWithMembers) {
+  return (await familyAccounts(treeId)).filter((u) => u.role !== "viewer" && u.personId && branch.members.has(u.personId));
+}
+
+/** Once any branch has a head, imports (which touch the whole tree at once) are for owners only. */
+export async function importAllowed(user: SessionUser, treeId: string) {
+  if (user.role === "owner") return true;
+  const { list } = await loadBranches(treeId);
+  return !list.some((b) => leadersOf(b).length > 0);
+}
+
+/**
+ * The family's heads: its owners plus the head and second of each top-level branch (one not inside another).
+ * They are shown to people looking for their family, set its place of origin and decide join requests.
+ */
+export async function familyHeads(treeId: string) {
+  const [{ list }, accounts] = await Promise.all([loadBranchesFresh(treeId), familyAccounts(treeId)]);
+  const top = list.filter((b) => !list.some((o) => o.id !== b.id && o.members.has(b.rootPersonId) && o.members.size > b.members.size));
+  const ids = new Set([...accounts.filter((a) => a.role === "owner").map((a) => a.id), ...top.flatMap(leadersOf)]);
+  return accounts.filter((a) => ids.has(a.id));
+}
+
+export async function isFamilyHead(user: SessionUser, treeId: string) {
+  if (user.treeId === treeId && user.role === "owner") return true;
+  return (await familyHeads(treeId)).some((h) => h.id === user.id);
+}
+
+/** Who decides a request to join: the family's heads, plus the head and second of the branch the person says they belong to. */
+export async function joinApprovers(treeId: string, requestedBranchId: string | null) {
+  const heads = (await familyHeads(treeId)).map((h) => h.id);
+  if (!requestedBranchId) return heads;
+  const { list } = await loadBranchesFresh(treeId);
+  const b = list.find((x) => x.id === requestedBranchId);
+  return [...new Set([...heads, ...(b ? leadersOf(b) : [])])];
+}

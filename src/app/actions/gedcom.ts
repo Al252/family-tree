@@ -7,6 +7,7 @@ import { db, schema } from "@/db";
 import { parseFuzzyDate, yearOf } from "@/lib/dates";
 import { parseGedcom, type GedFile, type GedPerson } from "@/lib/gedcom";
 import { requireUser } from "@/server/auth";
+import { importAllowed } from "@/server/governance";
 import { getTree } from "@/server/tree";
 
 const { people, events, families, familyChildren } = schema;
@@ -64,7 +65,8 @@ async function existingKeys(treeId: string) {
 }
 
 export async function previewGedcom(_prev: ImportPreview | null, fd: FormData): Promise<ImportPreview> {
-  await requireUser();
+  const user = await requireUser();
+  if (!(await importAllowed(user, (await getTree()).id))) return { ok: false, error: "Family heads look after this tree, so only an owner can import." };
   const read = await readFile(fd);
   if ("error" in read) return { ok: false, error: read.error };
   const { ged, name } = read;
@@ -87,7 +89,8 @@ export async function previewGedcom(_prev: ImportPreview | null, fd: FormData): 
 }
 
 export async function importGedcom(_prev: ImportPreview | null, fd: FormData): Promise<ImportPreview> {
-  await requireUser();
+  const user = await requireUser();
+  if (!(await importAllowed(user, (await getTree()).id))) return { ok: false, error: "Family heads look after this tree, so only an owner can import." };
   const read = await readFile(fd);
   if ("error" in read) return { ok: false, error: read.error };
   const { ged } = read;

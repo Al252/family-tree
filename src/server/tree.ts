@@ -1,18 +1,26 @@
 import "server-only";
-import { asc, eq, inArray, sql } from "drizzle-orm";
+import { cache } from "react";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
+import { requirePageUser } from "@/server/auth";
 import { inferLiving, lifeSpanLabel } from "@/lib/dates";
 import type { TreeFamily, TreePerson } from "@/lib/tree-layout";
 
 const { trees, people, families, familyChildren, events, media, mediaPeople } = schema;
 
-/** The app holds one family tree for now; it is created on first use. */
-export async function getTree() {
-  const [existing] = await db.select().from(trees).orderBy(asc(trees.createdAt)).limit(1);
-  if (existing) return existing;
-  const [created] = await db.insert(trees).values({ name: "Our family tree" }).returning();
-  return created;
-}
+/**
+ * The family the signed-in member is looking at. Each family is its own private tree.
+ * Every read of family data starts here, so this is also where pages check the visitor is a
+ * current member of it (the proxy only checks the cookie's signature), and every query is then
+ * scoped to this tree's id.
+ */
+export const getTree = cache(async () => {
+  const user = await requirePageUser();
+  const [tree] = await db.select().from(trees).where(eq(trees.id, user.treeId));
+  if (!tree) redirect("/join");
+  return tree;
+});
 
 export function displayName(p: { givenName: string; surname: string; nickname?: string | null }) {
   const name = [p.givenName, p.surname].filter(Boolean).join(" ").trim();
@@ -45,7 +53,7 @@ export interface GraphData {
 }
 
 /** Everything the tree view needs, in one round of queries. Fine for trees up to a few thousand people. */
-export async function loadGraph(treeId: string): Promise<GraphData> {
+export const loadGraph = cache(async (treeId: string): Promise<GraphData> => {
   const [ppl, fams, kids, vitals] = await Promise.all([
     db.select().from(people).where(eq(people.treeId, treeId)),
     db.select().from(families).where(eq(families.treeId, treeId)),
@@ -89,10 +97,12 @@ export async function loadGraph(treeId: string): Promise<GraphData> {
         .map((c) => c.id),
     })),
   };
-}
+});
 
 export async function getPersonDetail(id: string) {
-  const [person] = await db.select().from(people).where(eq(people.id, id));
+  const tree = await getTree();
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const [person] = await db.select().from(people).where(and(eq(people.id, id), eq(people.treeId, tree.id)));
   if (!person) return null;
   const [evts, photos] = await Promise.all([
     db.select().from(events).where(eq(events.personId, id)).orderBy(asc(events.dateStart), asc(events.createdAt)),

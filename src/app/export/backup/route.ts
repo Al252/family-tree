@@ -5,7 +5,7 @@ import { getTree } from "@/server/tree";
 /** Full JSON backup of every table for this tree (photos themselves live in the upload folder). */
 export async function GET() {
   try {
-    await requireUser();
+    await requireUser("viewer");
   } catch {
     return new Response("Not signed in", { status: 401 });
   }

@@ -15,6 +15,41 @@
       "when": 1797381126694,
       "tag": "0001_search_index",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797856655574,
+      "tag": "0002_accounts",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797858114803,
+      "tag": "0003_family_heads",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797866085305,
+      "tag": "0004_revoke_window",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797926794271,
+      "tag": "0005_families",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797926803456,
+      "tag": "0006_drop_global_roles",
+      "breakpoints": true
     }
   ]
 }

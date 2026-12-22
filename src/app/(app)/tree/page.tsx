@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { TreeCanvas } from "@/components/tree/TreeCanvas";
 import { FamilyGraph, type TreeView } from "@/lib/tree-layout";
+import { hasRole, requirePageUser } from "@/server/auth";
 import { getTree, loadGraph } from "@/server/tree";
 
 export const metadata = { title: "Tree" };
@@ -12,8 +13,9 @@ async function TreeContent({ searchParams }: { searchParams: PageProps<"/tree">[
   const sp = await searchParams;
   const tree = await getTree();
   const data = await loadGraph(tree.id);
+  const canEdit = hasRole(await requirePageUser(), "editor");
 
-  if (!data.people.length) return <EmptyTree />;
+  if (!data.people.length) return <EmptyTree canEdit={canEdit} />;
 
   const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
   const ids = new Set(data.people.map((p) => p.id));
@@ -39,14 +41,22 @@ async function TreeContent({ searchParams }: { searchParams: PageProps<"/tree">[
       initialSelected={selected && ids.has(selected) ? selected : null}
       initialDepth={gen}
       defaultFocus={defaultFocus}
+      canEdit={canEdit}
     />
   );
 }
 
-function EmptyTree() {
+function EmptyTree({ canEdit }: { canEdit: boolean }) {
   return (
     <div className="flex flex-1 items-center justify-center p-6">
       <div className="card max-w-lg p-8 text-center">
+        {!canEdit ? (
+          <>
+            <h1 className="font-display text-3xl font-semibold">No one here yet</h1>
+            <p className="mt-3 text-muted">The tree is empty. Once an editor adds people, they’ll appear here.</p>
+          </>
+        ) : (
+        <>
         <h1 className="font-display text-3xl font-semibold">Start your family tree</h1>
         <p className="mt-3 text-muted">
           Begin with yourself and add parents, partners and children from there, or bring in a GEDCOM file exported from
@@ -60,6 +70,8 @@ function EmptyTree() {
             Import a GEDCOM file
           </Link>
         </div>
+        </>
+        )}
       </div>
     </div>
   );

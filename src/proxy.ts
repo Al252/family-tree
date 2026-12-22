@@ -1,17 +1,21 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { SESSION_COOKIE, authEnabled, verifySessionToken } from "@/lib/session";
+import { SESSION_COOKIE, verifySessionToken } from "@/lib/session";
 
+/** Cheap first gate: a validly signed session cookie. Server code re-checks the user against the database. */
 export async function proxy(request: NextRequest) {
-  if (!authEnabled()) return NextResponse.next();
   const ok = await verifySessionToken(request.cookies.get(SESSION_COOKIE)?.value);
   if (ok) return NextResponse.next();
+  const { pathname, search } = request.nextUrl;
+  if (pathname.startsWith("/media/") || pathname.startsWith("/export/")) {
+    return new NextResponse("Not signed in", { status: 401 });
+  }
   const url = new URL("/login", request.url);
-  const next = request.nextUrl.pathname + request.nextUrl.search;
+  const next = pathname + search;
   if (next !== "/") url.searchParams.set("next", next);
   return NextResponse.redirect(url);
 }
 
 export const config = {
-  // Everything except the sign-in page and static assets.
-  matcher: ["/((?!login|_next/static|_next/image|favicon.ico|icon.svg|manifest.webmanifest).*)"],
+  // Everything except the sign-in, sign-up and password reset pages and static assets.
+  matcher: ["/((?!login|signup|reset|_next/static|_next/image|favicon.ico|icon.svg|manifest.webmanifest).*)"],
 };

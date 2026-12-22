@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { PeopleIcon, PhotoIcon, SettingsIcon, TransferIcon, TreeIcon } from "./icons";
+import { CrownIcon, PeopleIcon, PhotoIcon, SettingsIcon, TransferIcon, TreeIcon } from "./icons";
 
 const LINKS = [
   { href: "/tree", label: "Tree", Icon: TreeIcon },
   { href: "/people", label: "People", Icon: PeopleIcon },
   { href: "/photos", label: "Photos", Icon: PhotoIcon },
+  { href: "/family", label: "Family heads", Icon: CrownIcon },
   { href: "/import", label: "Import / export", Icon: TransferIcon },
   { href: "/settings", label: "Settings", Icon: SettingsIcon },
 ];
@@ -31,7 +32,7 @@ function NavList({ variant, path }: { variant: "side" | "bottom"; path: string }
   const active = (href: string) => path === href || path.startsWith(href + "/");
   if (variant === "bottom") {
     return (
-      <nav aria-label="Main" className="grid grid-cols-5 border-t border-line bg-surface md:hidden">
+      <nav aria-label="Main" className="grid grid-cols-6 border-t border-line bg-surface md:hidden">
         {LINKS.map(({ href, label, Icon }) => (
           <Link
             key={href}

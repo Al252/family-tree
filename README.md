@@ -1,6 +1,6 @@
 # Family Tree
 
-A private web app for one family's tree: people, relationships, an interactive tree, photos, search, and GEDCOM import/export.
+A web app where families build private trees: people, relationships, an interactive tree, photos, search, and GEDCOM import/export.
 
 Built with Next.js 16 (App Router, TypeScript), PostgreSQL with Drizzle ORM, and Tailwind CSS 4.
 
@@ -12,7 +12,12 @@ Built with Next.js 16 (App Router, TypeScript), PostgreSQL with Drizzle ORM, and
 - **Profiles and photos**: life events, family links, photo and PDF upload with thumbnails, profile photo.
 - **Search**: fuzzy name search (handles misspellings) using Postgres trigrams.
 - **GEDCOM**: import 5.5.1 / 7.0 files with a preview, warnings and duplicate matching; export the whole tree as GEDCOM 5.5.1; full JSON backup.
-- **Privacy**: optional shared family password (`APP_PASSWORD`) protects every page, API route and server action.
+- **Families**: anyone can sign up. After signing up, people see existing families with their surname (only the family name, place of origin and heads, never the tree) and ask to join one, optionally naming their branch; the family's heads (and that branch's head and second) approve. Or they start a new, separate family and become its owner. Each family's tree, photos and exports are visible only to its members. A person can belong to several families and switch between them.
+- **Accounts and roles**: each member has a role in each family: owner (manages access), editor or viewer. Owners invite people with one-time links, change or remove access, and make password reset links (there is no email service, so links are shared by hand; resets only for members of no other family). Every page, data route and server action checks membership and scopes data to the family.
+- **You on the tree**: each account can be linked to its person ("This is me"), or add themselves.
+- **Family heads**: a branch is an ancestor with their partners and descendants. Each branch has a head and an optional second (chosen by the head) who approve edits to anyone in it; heads of a bigger branch can also approve inside the smaller branches within it. Edits by others wait in the head's inbox. Owners, branch leaders, and people editing their own profile edit directly; people in no branch are edited directly as before. Adding photos applies directly; deleting one needs approval.
+- **Succession**: if the head and second can't be reached, the one other eligible member can put themselves forward, or with several, anyone can call a vote (7 days, or until everyone has voted). The result goes to the current head and second, who can accept or reject it; after 7 days without an answer it takes effect, and they then have 3 more days to revoke it and take back control. Deadlines are checked whenever someone uses the app.
+- **Inbox**: in-app notifications for approvals, decisions and changes of head (there is no email).
 
 ## Run it locally
 
@@ -55,8 +60,8 @@ Open http://localhost:3000. Start with yourself, or go to **Import / export** an
    | `DATABASE_URL` | the Transaction pooler connection string |
    | `SUPABASE_URL` | the Project URL |
    | `SUPABASE_SERVICE_ROLE_KEY` | the secret key, `sb_secret_…` (keep it private) |
-   | `APP_PASSWORD` | the family password |
-   | `SESSION_SECRET` | any long random string |
+   | `APP_PASSWORD` | optional: lets whoever knows it claim, as owner, a family tree that has no members (the tree from before accounts, if nobody had an account when accounts arrived) |
+   | `SESSION_SECRET` | any long random string (changing it signs everyone out) |
 
 3. Deploy. The build runs the database migrations first (`npm run build` = migrate + `next build`), and the private photo bucket is created on the first upload.
 

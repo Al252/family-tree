@@ -1,4 +1,6 @@
 import { Suspense } from "react";
+import { ViewOnlyNotice } from "@/components/account/ViewOnly";
+import { hasRole, requirePageUser } from "@/server/auth";
 import { notFound } from "next/navigation";
 import { createPerson } from "@/app/actions/people";
 import { EMPTY_PERSON, PersonForm } from "@/components/people/PersonForm";
@@ -16,7 +18,10 @@ const TITLES: Record<Relation, string> = {
 };
 
 async function NewPersonContent({ searchParams }: { searchParams: PageProps<"/people/new">["searchParams"] }) {
+  const me = await requirePageUser();
+  if (!hasRole(me, "editor")) return <ViewOnlyNotice />;
   const sp = await searchParams;
+  const addingMe = sp.me === "1";
   const relation = typeof sp.relation === "string" && RELATIONS.includes(sp.relation as Relation) ? (sp.relation as Relation) : null;
   const of = typeof sp.of === "string" ? sp.of : null;
   const tree = await getTree();
@@ -41,7 +46,13 @@ async function NewPersonContent({ searchParams }: { searchParams: PageProps<"/pe
     initial.surname = data.people.find((p) => p.id === anchor.id)?.name.split(" ").slice(-1)[0] ?? "";
   }
 
-  const title = relation && anchor ? `${TITLES[relation]} for ${anchor.name}` : data.people.length ? "Add a person" : "Start with yourself";
+  const title =
+    addingMe && !relation ? "Add yourself" : relation && anchor ? `${TITLES[relation]} for ${anchor.name}` : data.people.length ? "Add a person" : "Start with yourself";
+  if (addingMe && !initial.givenName) {
+    const parts = me.name.trim().split(/\s+/);
+    initial.givenName = parts.length > 1 ? parts.slice(0, -1).join(" ") : parts[0] ?? "";
+    if (parts.length > 1 && !initial.surname) initial.surname = parts.at(-1)!;
+  }
   const existing = anchor
     ? data.people
         .filter((p) => p.id !== anchor.id)
@@ -61,6 +72,14 @@ async function NewPersonContent({ searchParams }: { searchParams: PageProps<"/pe
           existing={existing}
           familyChoices={familyChoices}
           cancelHref={anchor ? `/tree?focus=${anchor.id}` : "/tree"}
+          extra={
+            !me.personId ? (
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" name="me" value="1" defaultChecked={addingMe || !data.people.length} className="h-4 w-4 accent-[var(--color-accent)]" />
+                This is me: link this person to my account
+              </label>
+            ) : undefined
+          }
         />
       </div>
     </>

@@ -9,7 +9,10 @@ import {
   integer,
   primaryKey,
   index,
+  jsonb,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 export const sexEnum = pgEnum("sex", ["male", "female", "unknown"]);
 export const familyTypeEnum = pgEnum("family_type", [
@@ -37,11 +40,20 @@ const timestamps = {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 };
 
-export const trees = pgTable("trees", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  name: text("name").notNull(),
-  ...timestamps,
-});
+/** One family. Each family's tree is private to its members; outsiders only see its surname, origin and heads. */
+export const trees = pgTable(
+  "trees",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    /** The family surname, used to match new members to existing families. */
+    surname: text("surname"),
+    /** Place the family comes from, to tell apart families with the same surname. */
+    origin: text("origin"),
+    ...timestamps,
+  },
+  (t) => [index("trees_surname_idx").on(sql`lower(${t.surname})`)],
+);
 
 export const people = pgTable(
   "people",
@@ -156,3 +168,189 @@ export type Family = typeof families.$inferSelect;
 export type FamilyChild = typeof familyChildren.$inferSelect;
 export type EventRow = typeof events.$inferSelect;
 export type Media = typeof media.$inferSelect;
+
+export const userRoleEnum = pgEnum("user_role", ["owner", "editor", "viewer"]);
+export const accountTokenKindEnum = pgEnum("account_token_kind", ["invite", "reset"]);
+
+export const users = pgTable("users", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  /** Stored lower-case; unique. */
+  email: text("email").notNull().unique(),
+  name: text("name").notNull(),
+  passwordHash: text("password_hash").notNull(),
+  /** The family this person is looking at (they can belong to several). */
+  currentTreeId: uuid("current_tree_id").references((): AnyPgColumn => trees.id, { onDelete: "set null" }),
+  /** Bumped to sign the user out everywhere (password change, removal of access). */
+  sessionVersion: integer("session_version").notNull().default(1),
+  lastSignInAt: timestamp("last_sign_in_at", { withTimezone: true }),
+  ...timestamps,
+});
+
+export const memberStatusEnum = pgEnum("member_status", ["active", "pending"]);
+
+/** Who belongs to which family, with what access, and which person on that family's tree they are. */
+export const treeMembers = pgTable(
+  "tree_members",
+  {
+    treeId: uuid("tree_id")
+      .notNull()
+      .references(() => trees.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: userRoleEnum("role").notNull().default("editor"),
+    /** pending: asked to join, waiting for the family's heads. */
+    status: memberStatusEnum("status").notNull().default("active"),
+    /** "This is me". */
+    personId: uuid("person_id")
+      .unique()
+      .references(() => people.id, { onDelete: "set null" }),
+    /** For a join request: what they told the heads, and the branch they say they belong to. */
+    message: text("message"),
+    requestedBranchId: uuid("requested_branch_id"),
+    decidedBy: uuid("decided_by").references((): AnyPgColumn => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.treeId, t.userId] }), index("tree_members_user_idx").on(t.userId)],
+);
+
+/** One-time links: invitations to join, and password resets made by the owner. Only a hash of the token is kept. */
+export const accountTokens = pgTable(
+  "account_tokens",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tokenHash: text("token_hash").notNull().unique(),
+    kind: accountTokenKindEnum("kind").notNull(),
+    /** Role given to whoever accepts an invite, and the family they join. */
+    role: userRoleEnum("role"),
+    treeId: uuid("tree_id").references(() => trees.id, { onDelete: "cascade" }),
+    /** For resets: whose password. */
+    userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+    note: text("note"),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("account_tokens_user_idx").on(t.userId)],
+);
+
+export type User = typeof users.$inferSelect;
+export type TreeMember = typeof treeMembers.$inferSelect;
+export type UserRole = (typeof userRoleEnum.enumValues)[number];
+export type AccountToken = typeof accountTokens.$inferSelect;
+
+/**
+ * A branch of the family: a root person, their descendants, and those descendants' partners.
+ * Branches nest (a grandparent's branch contains each child's branch). Each has a head and an optional second,
+ * who approve edits to people in the branch.
+ */
+export const branches = pgTable("branches", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  treeId: uuid("tree_id")
+    .notNull()
+    .references(() => trees.id, { onDelete: "cascade" }),
+  rootPersonId: uuid("root_person_id")
+    .notNull()
+    .unique()
+    .references(() => people.id, { onDelete: "cascade" }),
+  headUserId: uuid("head_user_id").references(() => users.id, { onDelete: "set null" }),
+  secondUserId: uuid("second_user_id").references(() => users.id, { onDelete: "set null" }),
+  ...timestamps,
+});
+
+export const changeStatusEnum = pgEnum("change_status", ["pending", "applied", "rejected", "failed", "withdrawn"]);
+
+/** An edit waiting for a branch head (or second) to approve it. The payload is replayed when approved. */
+export const changeRequests = pgTable(
+  "change_requests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    branchId: uuid("branch_id")
+      .notNull()
+      .references(() => branches.id, { onDelete: "cascade" }),
+    personId: uuid("person_id").references(() => people.id, { onDelete: "set null" }),
+    requestedBy: uuid("requested_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    payload: jsonb("payload").notNull(),
+    summary: text("summary").notNull(),
+    status: changeStatusEnum("status").notNull().default("pending"),
+    decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    error: text("error"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("cr_branch_idx").on(t.branchId, t.status), index("cr_person_idx").on(t.personId)],
+);
+
+export const successionKindEnum = pgEnum("succession_kind", ["claim", "election"]);
+export const successionStatusEnum = pgEnum("succession_status", ["voting", "awaiting_heads", "completed", "rejected", "cancelled", "revoked"]);
+
+/**
+ * A change of family head. A claim (one candidate) or an election (several, by vote) ends with the result
+ * waiting on the current head and second, who can accept or reject it; if neither answers in 7 days, it takes effect.
+ */
+export const successions = pgTable(
+  "successions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    branchId: uuid("branch_id")
+      .notNull()
+      .references(() => branches.id, { onDelete: "cascade" }),
+    kind: successionKindEnum("kind").notNull(),
+    status: successionStatusEnum("status").notNull(),
+    startedBy: uuid("started_by").references(() => users.id, { onDelete: "set null" }),
+    /** The claimant, or the election's winner once counted. */
+    candidateUserId: uuid("candidate_user_id").references(() => users.id, { onDelete: "set null" }),
+    votingEndsAt: timestamp("voting_ends_at", { withTimezone: true }),
+    objectionEndsAt: timestamp("objection_ends_at", { withTimezone: true }),
+    resolvedBy: uuid("resolved_by").references(() => users.id, { onDelete: "set null" }),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    outcome: text("outcome"),
+    /** When a change took effect because nobody answered, who led before, and until when they can take it back. */
+    previousHeadUserId: uuid("previous_head_user_id").references(() => users.id, { onDelete: "set null" }),
+    previousSecondUserId: uuid("previous_second_user_id").references(() => users.id, { onDelete: "set null" }),
+    revocableUntil: timestamp("revocable_until", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("succession_branch_idx").on(t.branchId, t.status)],
+);
+
+export const successionVotes = pgTable(
+  "succession_votes",
+  {
+    successionId: uuid("succession_id")
+      .notNull()
+      .references(() => successions.id, { onDelete: "cascade" }),
+    voterUserId: uuid("voter_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    candidateUserId: uuid("candidate_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.successionId, t.voterUserId] })],
+);
+
+/** In-app notifications (there is no email service). */
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    text: text("text").notNull(),
+    href: text("href"),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("notifications_user_idx").on(t.userId, t.readAt)],
+);
+
+export type Branch = typeof branches.$inferSelect;
+export type ChangeRequest = typeof changeRequests.$inferSelect;
+export type Succession = typeof successions.$inferSelect;
