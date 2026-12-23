@@ -521,22 +521,6 @@ export function layoutEveryone(g: FamilyGraph): Layout {
   return finish(all, links);
 }
 
-/** Every person reachable from `id` through any relationship, used to pick a sensible default focus. */
-export function connectedCount(g: FamilyGraph, id: string): number {
-  const seen = new Set<string>([id]);
-  const queue = [id];
-  while (queue.length) {
-    const cur = queue.pop()!;
-    for (const n of [...g.parents(cur), ...g.partners(cur), ...g.children(cur)]) {
-      if (!seen.has(n)) {
-        seen.add(n);
-        queue.push(n);
-      }
-    }
-  }
-  return seen.size;
-}
-
 /**
  * Plain-English relationship of `b` to `a` for the person panel ("Parent", "Grandparent", "Cousin").
  * Covers the close relationships shown on a profile; anything further reads as "Relative".

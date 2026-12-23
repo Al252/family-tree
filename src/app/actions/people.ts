@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, or } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
@@ -14,7 +14,7 @@ import { displayName, getTree } from "@/server/tree";
 /**
  * Tree edits. Each one goes through gateChange: it applies at once when the user may make it,
  * or waits for the family head of the person's branch to approve it.
- * Adding photos, captions, tags and profile photos always applies at once.
+ * Adding photos and choosing a profile photo always apply at once.
  */
 
 const { people, families, media, mediaPeople } = schema;
@@ -160,30 +160,6 @@ export async function removePartnerLink(familyId: string, personId: string) {
   revalidatePath("/", "layout");
 }
 
-export async function setFamilyType(familyId: string, type: "married" | "partners" | "divorced" | "unknown") {
-  const user = await requireUser();
-  const tree = await getTree();
-  await assertFamily(tree.id, familyId);
-  const f = await familyPartners(familyId);
-  const pid = f?.partner1Id ?? f?.partner2Id ?? null;
-  await gateChange(user, tree.id, { kind: "setFamilyType", personId: pid, payload: { familyId, type }, summary: `mark ${await nameOf(pid)}’s partnership as ${type}` });
-  revalidatePath("/", "layout");
-}
-
-export async function setChildRelation(familyId: string, childId: string, relation: "biological" | "adopted" | "step" | "foster") {
-  const user = await requireUser();
-  const tree = await getTree();
-  await assertFamily(tree.id, familyId);
-  await assertPeople(tree.id, childId);
-  await gateChange(user, tree.id, {
-    kind: "setChildRelation",
-    personId: childId,
-    payload: { familyId, childId, relation },
-    summary: `mark ${await nameOf(childId)} as a ${relation} child`,
-  });
-  revalidatePath("/", "layout");
-}
-
 export async function uploadPhotos(personId: string, _prev: FormState, fd: FormData): Promise<FormState> {
   await requireUser();
   const tree = await getTree();
@@ -221,23 +197,6 @@ export async function setProfilePhoto(personId: string, mediaId: string | null) 
   revalidatePath("/", "layout");
 }
 
-export async function tagPerson(mediaId: string, fd: FormData) {
-  await requireUser();
-  const tree = await getTree();
-  const personId = str(fd, "personId");
-  await assertMedia(tree.id, mediaId);
-  await assertPeople(tree.id, personId);
-  if (personId) await db.insert(mediaPeople).values({ mediaId, personId }).onConflictDoNothing();
-  revalidatePath("/", "layout");
-}
-
-export async function untagPerson(mediaId: string, personId: string) {
-  await requireUser();
-  await assertMedia((await getTree()).id, mediaId);
-  await db.delete(mediaPeople).where(and(eq(mediaPeople.mediaId, mediaId), eq(mediaPeople.personId, personId)));
-  revalidatePath("/", "layout");
-}
-
 export async function deleteMedia(mediaId: string) {
   const user = await requireUser();
   const tree = await getTree();
@@ -254,21 +213,3 @@ export async function deleteMedia(mediaId: string) {
   });
   revalidatePath("/", "layout");
 }
-
-export async function updateCaption(mediaId: string, fd: FormData) {
-  await requireUser();
-  await assertMedia((await getTree()).id, mediaId);
-  await db.update(media).set({ caption: opt(fd, "caption"), updatedAt: new Date() }).where(eq(media.id, mediaId));
-  revalidatePath("/", "layout");
-}
-
-/** Ids of families where the person is a partner, with the other partner's id, for the "add child with…" picker. */
-export async function partnerFamiliesOf(personId: string) {
-  await requireUser("viewer");
-  const tree = await getTree();
-  return db
-    .select({ id: families.id, partner1Id: families.partner1Id, partner2Id: families.partner2Id })
-    .from(families)
-    .where(and(eq(families.treeId, tree.id), or(eq(families.partner1Id, personId), eq(families.partner2Id, personId))));
-}
-

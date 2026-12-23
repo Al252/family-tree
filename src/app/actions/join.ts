@@ -11,7 +11,6 @@ import { joinApprovers, loadBranchesFresh } from "@/server/governance";
 import { notify } from "@/server/notices";
 import { removeEmptyFamily } from "@/server/account-deletion";
 import { membership } from "@/server/members";
-import { checkFamilyPassword, familyPasswordSet } from "@/lib/session";
 
 const { trees, treeMembers, users, people } = schema;
 
@@ -138,37 +137,4 @@ export async function decideJoin(userId: string, approve: boolean, fd?: FormData
   );
   revalidatePath("/", "layout");
   return {};
-}
-
-/**
- * Claim the family tree that existed before accounts, if it has no members, by entering the old
- * family password (APP_PASSWORD). Without it, nobody could reach that tree; with it, only whoever
- * set up the site can, never a stranger who signs up first.
- */
-export async function claimOrphanedFamily(_prev: JoinState, fd: FormData): Promise<JoinState> {
-  const me = await requireAccount();
-  if (!familyPasswordSet()) return { error: "Claiming isn’t switched on for this site." };
-  if (!(await allow("claimUser", me.id))) return { error: "Too many tries. Wait an hour and try again." };
-  if (!(await checkFamilyPassword(String(fd.get("password") ?? "")))) return { error: "That family password is not right." };
-  const treeId = await db.transaction(async (tx) => {
-    // One claim at a time, so two people can't both claim the same tree.
-    await tx.execute(sql`lock table ${treeMembers} in share row exclusive mode`);
-    const [orphan] = await tx
-      .select({ id: trees.id })
-      .from(trees)
-      .where(sql`not exists (select 1 from ${treeMembers} tm where tm.tree_id = ${trees.id} and tm.status = 'active')
-        and exists (select 1 from ${people} p where p.tree_id = ${trees.id})`)
-      .orderBy(trees.createdAt)
-      .limit(1);
-    if (!orphan) return null;
-    await tx
-      .insert(treeMembers)
-      .values({ treeId: orphan.id, userId: me.id, role: "owner", status: "active" })
-      .onConflictDoUpdate({ target: [treeMembers.treeId, treeMembers.userId], set: { role: "owner", status: "active" } });
-    await tx.update(users).set({ currentTreeId: orphan.id }).where(eq(users.id, me.id));
-    return orphan.id;
-  });
-  if (!treeId) return { error: "There is no unclaimed family tree any more." };
-  revalidatePath("/", "layout");
-  redirect("/me");
 }

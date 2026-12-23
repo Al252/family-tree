@@ -4,7 +4,7 @@ A web app where families build private trees: people, relationships, an interact
 
 Built with Next.js 16 (App Router, TypeScript), PostgreSQL with Drizzle ORM, and Tailwind CSS 4.
 
-## What works today (MVP)
+## What it does
 
 - **People**: names (including birth surname and nickname), sex, fuzzy birth and death dates ("abt 1890", "bet 1850 and 1855") and places, notes, living/deceased.
 - **Relationships**: parents, partners, children and siblings, using a GEDCOM-style family (union) model, so remarriages, single parents and adopted/step children fit. Link someone new or someone already in the tree; unlink from a profile.
@@ -41,7 +41,7 @@ npm run db:migrate
 npm run dev
 ```
 
-Open http://localhost:3000. Start with yourself, or go to **Import / export** and load `samples/sample-family.ged` to see a small example family.
+Open http://localhost:3000. Create an account, start a family, then add people or import a GEDCOM file.
 
 ## Scripts
 
@@ -64,8 +64,7 @@ Open http://localhost:3000. Start with yourself, or go to **Import / export** an
    | `DATABASE_URL` | the Transaction pooler connection string |
    | `SUPABASE_URL` | the Project URL |
    | `SUPABASE_SERVICE_ROLE_KEY` | the secret key, `sb_secret_…` (keep it private) |
-   | `APP_PASSWORD` | optional: lets whoever knows it claim, as owner, a family tree that has no members (the tree from before accounts, if nobody had an account when accounts arrived) |
-   | `SESSION_SECRET` | any long random string (changing it signs everyone out) |
+   | `SESSION_SECRET` | required: any long random string (changing it signs everyone out). Production deployments stop without it |
    | `SMTP_USER`, `SMTP_PASSWORD` | the account that sends email. For Gmail: the address, and an [app password](https://support.google.com/accounts/answer/185833) (needs 2-Step Verification) |
    | `SITE_ADMIN_EMAIL` | optional: the account that handles requests from the removal page; it must have confirmed that address |
    | `CRON_SECRET` | any long random string; lets Vercel start the daily run (reminders, unsent emails) |
@@ -96,4 +95,4 @@ tests/            Vitest unit tests
 
 ## Roadmap
 
-Next phases from the blueprint: invites with roles (owner, editor, viewer) and hiding living people from non-members; stories and photo tagging; a per-person timeline; the "How are we related?" finder; sources and citations; a printable chart.
+Next phases from the blueprint: stories and photo tagging; a per-person timeline; the "How are we related?" finder; sources and citations; a printable chart.

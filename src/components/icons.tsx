@@ -47,15 +47,6 @@ export const FitIcon = (p: P) => (
 export const CloseIcon = (p: P) => (
   <svg {...base(p)}><path d="M6 6l12 12M18 6 6 18" /></svg>
 );
-export const MenuIcon = (p: P) => (
-  <svg {...base(p)}><path d="M4 6h16M4 12h16M4 18h16" /></svg>
-);
-export const ChevronLeftIcon = (p: P) => (
-  <svg {...base(p)}><path d="m15 6-6 6 6 6" /></svg>
-);
-export const TrashIcon = (p: P) => (
-  <svg {...base(p)}><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg>
-);
 export const LogoMark = (p: P) => (
   <svg {...base({ size: 28, strokeWidth: 1.8, ...p })}><circle cx="12" cy="5" r="2.5" /><circle cx="5" cy="19" r="2.5" /><circle cx="19" cy="19" r="2.5" /><path d="M12 7.5v5M5 16.5v-4h14v4" /></svg>
 );

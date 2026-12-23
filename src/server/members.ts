@@ -29,20 +29,6 @@ export async function membership(treeId: string, userId: string) {
 }
 
 /**
- * Families nobody belongs to: only the pre-accounts tree can end up like this, if no account existed when accounts arrived.
- * Empty ones are left out. The old site could create its tree twice, when two pages first loaded at the same moment,
- * and claiming the empty copy looks as if everyone in the family has been lost.
- */
-export async function orphanedTrees() {
-  return db
-    .select()
-    .from(schema.trees)
-    .where(sql`not exists (select 1 from ${treeMembers} tm where tm.tree_id = ${schema.trees.id} and tm.status = 'active')
-      and exists (select 1 from ${schema.people} p where p.tree_id = ${schema.trees.id})`)
-    .orderBy(asc(schema.trees.createdAt));
-}
-
-/**
  * Whoever runs this site: an owner of its first family. They see how photo storage and email are doing;
  * owners of other families have no use for that.
  */

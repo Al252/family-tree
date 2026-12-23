@@ -42,8 +42,7 @@ describe.skipIf(!url)("pilot features against a database", async () => {
   const { notify, deliverWaiting } = await import("@/server/notices");
   const { allow, clearLimit } = await import("@/server/limits");
   const { deleteAccount, deletionPlan, releaseLeadership, removeEmptyFamily } = await import("@/server/account-deletion");
-  const { myFamilies, orphanedTrees } = await import("@/server/members");
-  const { siteOperatorId } = await import("@/server/members");
+  const { myFamilies, siteOperatorId } = await import("@/server/members");
   const privacy = await import("@/server/privacy-requests");
   const { applyDeletePerson } = await import("@/server/mutations");
   const { runDaily } = await import("@/server/daily");
@@ -186,14 +185,6 @@ describe.skipIf(!url)("pilot features against a database", async () => {
     expect(await db.select().from(users).where(eq(users.id, u.id))).toHaveLength(0);
     await runDaily();
     expect(removed).toEqual(expect.arrayContaining([`${t.id}/a.jpg`, `${t.id}/a.webp`]));
-  });
-
-  it("never offers an empty unclaimed tree, only one with people", async () => {
-    const [empty, full] = [await tree(), await tree()];
-    await db.insert(people).values({ treeId: full.id, givenName: "Old", surname: "Hart" });
-    const ids = (await orphanedTrees()).map((t) => t.id);
-    expect(ids).toContain(full.id);
-    expect(ids).not.toContain(empty.id);
   });
 
   it("deletes a family only when it holds nothing and nobody else", async () => {
