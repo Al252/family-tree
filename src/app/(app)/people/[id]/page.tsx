@@ -1,16 +1,15 @@
-/* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
 import { Suspense } from "react";
-import { HoppingBird } from "@/components/PageHero";
 import { notFound } from "next/navigation";
 import { deleteMedia, deletePerson, removeParentLink, removePartnerLink, setProfilePhoto, uploadPhotos } from "@/app/actions/people";
-import { Avatar } from "@/components/Avatar";
-import { Bird } from "@/components/Bird";
-import { birdFor } from "@/lib/birds";
 import { kinship } from "@/lib/kinship";
+import { LifeLine, type Life } from "@/components/people/LifeLine";
+import { PersonLink as Relative } from "@/components/people/PersonLink";
+import { ProfileHead, ProfileLoading } from "@/components/people/ProfileHead";
+import { PhotoGrid } from "@/components/photos/PhotoGrid";
 import { ConfirmButton } from "@/components/people/ConfirmButton";
 import { PhotoUpload } from "@/components/people/PhotoUpload";
-import { inferLiving } from "@/lib/dates";
+import { yearOf } from "@/lib/dates";
 import { FamilyGraph } from "@/lib/tree-layout";
 import { inArray } from "drizzle-orm";
 import { linkMe } from "@/app/actions/family";
@@ -81,11 +80,6 @@ async function ProfileContent({
   const graph = new FamilyGraph(data.people, data.families);
   const byId = new Map(data.people.map((p) => [p.id, p]));
   const name = displayName(person);
-  const living = inferLiving(
-    person.isLiving,
-    events.some((e) => e.type === "death"),
-    events.find((e) => e.type === "birth")?.dateText,
-  );
   const photoUrl = person.profileMediaId ? mediaUrl(person.profileMediaId) : null;
 
   const parentFams = graph.parentFamilies(id);
@@ -97,105 +91,60 @@ async function ProfileContent({
 
   const PersonLink = ({ pid }: { pid: string }) => {
     const p = byId.get(pid);
-    if (!p) return null;
-    return (
-      <Link href={`/people/${pid}`} className="hop-on-hover flex items-center gap-3 rounded-2xl p-2 hover:bg-accent-soft">
-        <span className="hop-target">
-          <Avatar name={p.name} photoUrl={p.photoUrl} size={46} living={p.isLiving} />
-        </span>
-        <span className="min-w-0">
-          <span className="block truncate text-sm font-semibold">{p.name}</span>
-          {p.label && <span className="block text-xs text-muted">{p.label}</span>}
-        </span>
-      </Link>
-    );
+    return p ? <Relative person={p} /> : null;
   };
 
-  const look = birdFor(name);
   const toMe = me.personId ? kinship(graph, me.personId, id) : null;
-  const relativesCount = graph.parents(id).length + graph.partners(id).length + graph.children(id).length + graph.siblings(id).length;
+
+  const thisYear = new Date().getUTCFullYear();
+  const born = byId.get(id)?.birthYear ?? null;
+  const lifeOf = (pid: string, relation: string): Life[] => {
+    const p = byId.get(pid);
+    if (!p?.birthYear) return [];
+    const unsure = !p.isLiving && !p.deathYear;
+    return [{ id: pid, name: p.name, photoUrl: p.photoUrl, relation, born: p.birthYear, died: p.deathYear ?? (unsure ? Math.min(thisYear, p.birthYear + 80) : null), unsure }];
+  };
+  const family = [
+    ...graph.parents(id).flatMap((p) => lifeOf(p, "Parent")),
+    ...graph.partners(id).flatMap((p) => lifeOf(p, "Partner")),
+    ...graph.siblings(id).flatMap((p) => lifeOf(p, "Sibling")),
+    ...graph.children(id).flatMap((p) => lifeOf(p, "Child")),
+  ].slice(0, 9);
+  const [mine] = lifeOf(id, "");
+  const moments = events.flatMap((e) => {
+    const year = yearOf(e.dateText);
+    return year && born && e.type !== "birth" && e.type !== "death" ? [{ year, text: [EVENT_LABELS[e.type] ?? e.type, e.place].filter(Boolean).join(", ") }] : [];
+  });
 
   return (
     <>
-      <header className="relative overflow-hidden" style={{ background: look.field }}>
-        <div className="relative z-10 mx-auto flex w-full max-w-6xl flex-col items-center gap-x-10 gap-y-3 px-4 pt-6 pb-14 text-center sm:flex-row sm:items-end sm:text-left md:px-8 md:pt-8 md:pb-16">
-          <div className="hop-on-hover blinks relative h-44 w-52 shrink-0 md:h-56 md:w-64">
-            <svg viewBox="0 0 256 60" className="absolute inset-x-0 bottom-0 overflow-visible" fill="none" aria-hidden="true">
-              <path d="M-14 30C70 14 180 18 268 26" stroke="#5f3b26" strokeWidth="19" strokeLinecap="round" />
-              <path d="M-14 30C70 14 180 18 268 26" stroke="#94623f" strokeWidth="16" strokeLinecap="round" />
-              <path d="M-10 26C70 10 180 14 262 22" stroke="#c08a5c" strokeWidth="4" strokeLinecap="round" />
-              {[
-                [-10, 34, 130, 1.6],
-                [6, 34, 80, 1.3],
-                [262, 28, -24, 1.6],
-                [252, 32, 48, 1.4],
-              ].map(([x, y, turn, k], i) => (
-                <path
-                  key={i}
-                  d="M0 0C4 -10 17 -13 26 -6C20 5 8 8 0 0Z"
-                  fill={i % 2 ? "#46b86a" : "#238a50"}
-                  transform={`translate(${x} ${y}) rotate(${turn}) scale(${k})`}
-                />
-              ))}
-            </svg>
-            {photoUrl ? (
-              <span className="hop-target absolute bottom-7 left-1/2 -ml-[72px] block w-36 origin-bottom md:bottom-9 md:-ml-22 md:w-44">
-                <img
-                  src={photoUrl}
-                  alt={`Photo of ${name}`}
-                  className="h-36 w-36 rounded-full border-[6px] border-white object-cover md:h-44 md:w-44"
-                />
-                <span className="absolute -right-8 -bottom-1">
-                  <Bird name={name} size={68} flip plain={!living} />
-                </span>
-              </span>
-            ) : (
-              <span className="hop-target absolute bottom-6 left-1/2 -ml-[76px] block w-[152px] origin-bottom md:bottom-8 md:-ml-24 md:w-48">
-                <Bird name={name} size="100%" plain={!living} />
-              </span>
-            )}
-          </div>
-          <div className="min-w-0 flex-1 md:pb-3">
-            <h1 className="font-display text-[40px] leading-[1.02] text-balance break-words md:text-6xl">{name}</h1>
-            {otherNames.length > 0 && <p className="mt-2 font-bold">{otherNames.join(" · ")}</p>}
-            <p className="mt-3 flex flex-wrap justify-center gap-2 sm:justify-start">
-              {id === me.personId ? (
-                <span className="chip bg-ink text-white">This is you</span>
-              ) : (
-                toMe && <span className="chip bg-ink text-white">Your {toMe}</span>
-              )}
-              <span className="chip bg-white/85">{living ? "Living" : "Remembered"}</span>
-              {linkedAccount && linkedAccount.id !== me.id && <span className="chip bg-white/85">{linkedAccount.name}’s account</span>}
-              {innermost && (
-                <Link className="chip bg-white/85 hover:bg-white" href={`/family/${innermost.id}`}>
-                  {byId.get(innermost.rootPersonId)?.name ?? "A"} branch
-                </Link>
-              )}
-            </p>
-            <div className="mt-5 flex flex-wrap justify-center gap-3 sm:justify-start">
-              <Link href={`/tree?focus=${id}`} className="btn-primary">
-                See in the tree
-              </Link>
-              {canEdit && (
-                <Link href={`/people/${id}/edit`} className="btn-secondary">
-                  Edit
-                </Link>
-              )}
-              {!me.personId && !linkedAccount && <RunButton action={linkMe.bind(null, id)} label="This is me" className="btn-sun" />}
-            </div>
-          </div>
+      <ProfileHead id={id} name={name} photoUrl={photoUrl} above={id === me.personId ? "You" : toMe ? `Your ${toMe}` : null}>
+        <p className="mt-3 text-[17px] text-ink-2">{[byId.get(id)?.label, ...otherNames].filter(Boolean).join(" · ")}</p>
+        <div className="mt-6 flex flex-wrap justify-center gap-2.5">
+          <Link href={`/tree?focus=${id}&selected=${id}`} className="btn-primary">
+            See in the tree
+          </Link>
+          {canEdit && (
+            <Link href={`/people/${id}/edit`} className="btn-secondary !bg-ink/8">
+              Edit
+            </Link>
+          )}
+          {!me.personId && !linkedAccount && <RunButton action={linkMe.bind(null, id)} label="This is me" className="btn-secondary !bg-ink/8" />}
         </div>
-        <svg
-          viewBox="0 0 1200 60"
-          preserveAspectRatio="none"
-          className="absolute inset-x-0 -bottom-px h-7 w-full md:h-10"
-          aria-hidden="true"
-        >
-          <path d="M0 60V20C160 54 400 58 620 34S1010 0 1200 30V60Z" fill="var(--color-surface)" />
-        </svg>
-      </header>
+        {(innermost || (linkedAccount && linkedAccount.id !== me.id)) && (
+          <p className="mt-5 text-sm text-muted">
+            {innermost && (
+              <Link className="hover:text-accent hover:underline" href={`/family/${innermost.id}`}>
+                {byId.get(innermost.rootPersonId)?.name ?? "Unnamed"} branch
+              </Link>
+            )}
+            {innermost && linkedAccount && linkedAccount.id !== me.id && " · "}
+            {linkedAccount && linkedAccount.id !== me.id && `${linkedAccount.name}’s account`}
+          </p>
+        )}
+      </ProfileHead>
 
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pt-3 pb-10 md:px-8">
+      <div className="mx-auto mt-10 flex w-full max-w-6xl flex-col gap-5 px-4 pb-16 md:mt-14 md:px-8">
         {sp.pending === "1" && (
           <p role="status" className="note">
             Sent for approval{leaderNames.length ? ` to ${leaderNames.join(" and ")}` : ""}. It will show here once it’s approved.
@@ -207,15 +156,19 @@ async function ProfileContent({
 
         {visiblePending.length > 0 && (
           <section className="card p-5 md:p-6">
-            <h2 className="font-display text-[22px] leading-tight">Waiting for approval</h2>
+            <h2 className="title-2">Waiting for approval</h2>
             <ChangeList items={visiblePending} canDecide={canDecideHere} meId={me.id} />
           </section>
         )}
 
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-          <div className="flex flex-col gap-6">
+        {mine && (family.length > 0 || moments.length > 0) && mine.born < (mine.died ?? thisYear) && (
+          <LifeLine key={id} me={mine} family={family} moments={moments} thisYear={thisYear} />
+        )}
+
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
+          <div className="flex flex-col gap-5">
             <section className="card p-5 md:p-6" aria-labelledby="facts-h">
-              <h2 id="facts-h" className="font-display text-[22px] leading-tight">
+              <h2 id="facts-h" className="title-2">
                 Life events
               </h2>
               {events.length ? (
@@ -223,18 +176,12 @@ async function ProfileContent({
                   {events.map((e, i) => (
                     <li key={e.id} className="relative flex gap-4 pb-6 last:pb-0">
                       {i < events.length - 1 && (
-                        <span aria-hidden="true" className="absolute top-10 bottom-0 left-[21px] w-1.5 rounded-full bg-wood/35" />
+                        <span aria-hidden="true" className="absolute top-5 -bottom-1.5 left-[5.25px] w-[1.5px] bg-line-strong" />
                       )}
-                      <span
-                        aria-hidden="true"
-                        className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full"
-                        style={{ background: look.field }}
-                      >
-                        <EventIcon type={e.type} />
-                      </span>
-                      <span className="min-w-0 pt-0.5">
-                        <span className="block text-sm font-bold text-muted">{EVENT_LABELS[e.type] ?? e.type}</span>
-                        <span className="block text-lg leading-snug font-extrabold">{e.dateText || "Date unknown"}</span>
+                      <span aria-hidden="true" className="mt-1.5 h-3 w-3 shrink-0 rounded-full border-[3px] border-accent" />
+                      <span className="min-w-0">
+                        <span className="block text-sm text-muted">{EVENT_LABELS[e.type] ?? e.type}</span>
+                        <span className="block text-lg leading-snug font-medium">{e.dateText || "Date unknown"}</span>
                         {e.place && <span className="block text-ink-2">{e.place}</span>}
                         {e.description && <span className="block text-sm text-muted">{e.description}</span>}
                       </span>
@@ -243,7 +190,7 @@ async function ProfileContent({
                 </ol>
               ) : (
                 <p className="mt-3 text-sm text-muted">
-                  This story is still in its shell.{" "}
+                  No dates or places yet.{" "}
                   {canEdit && (
                     <>
                       <Link className="link" href={`/people/${id}/edit`}>
@@ -263,48 +210,41 @@ async function ProfileContent({
             </section>
 
             <section className="card p-5 md:p-6" aria-labelledby="photos-h">
-              <h2 id="photos-h" className="font-display text-[22px] leading-tight">
+              <h2 id="photos-h" className="title-2">
                 Photos and documents
               </h2>
               {photos.length > 0 && (
-                <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-                  {photos.map((m) => (
-                    <li key={m.id} className="flex flex-col gap-2">
-                      <a
-                        href={mediaUrl(m.id, "full")}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="block overflow-hidden rounded-2xl bg-ground transition-transform duration-300 ease-spring hover:scale-103 hover:-rotate-1"
-                      >
-                        {m.mimeType.startsWith("image/") ? (
-                          <img src={mediaUrl(m.id)} alt={m.caption ?? `Photo of ${name}`} className="aspect-square w-full object-cover" />
-                        ) : (
-                          <span className="flex aspect-square items-center justify-center p-3 text-center text-sm text-ink-2">
-                            {m.fileName ?? "Document"}
-                          </span>
-                        )}
-                      </a>
-                      {m.caption && <p className="text-xs text-ink-2">{m.caption}</p>}
-                      {canEdit && (
-                        <div className="flex flex-wrap gap-2 text-xs">
+                <div className="mt-4">
+                  <PhotoGrid
+                    className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3"
+                    photos={photos.map((m) => ({
+                      id: m.id,
+                      thumb: mediaUrl(m.id),
+                      full: mediaUrl(m.id, "full"),
+                      alt: `Photo of ${name}`,
+                      isImage: m.mimeType.startsWith("image/"),
+                      fileName: m.fileName,
+                      caption: m.caption,
+                      footer: canEdit && (
+                        <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-sm">
                           {m.mimeType.startsWith("image/") && person.profileMediaId !== m.id && (
                             <form action={setProfilePhoto.bind(null, id, m.id)}>
-                              <button className="link">Use as profile photo</button>
+                              <button className="link cursor-pointer">Use as profile photo</button>
                             </form>
                           )}
                           {person.profileMediaId === m.id && <span className="text-muted">Profile photo</span>}
                           <ConfirmButton
                             action={deleteMedia.bind(null, m.id)}
                             label="Delete"
-                            className="text-danger hover:underline"
+                            className="cursor-pointer text-danger hover:underline"
                             prompt="Delete?"
                             confirmLabel="Delete"
                           />
                         </div>
-                      )}
-                    </li>
-                  ))}
-                </ul>
+                      ),
+                    }))}
+                  />
+                </div>
               )}
               {canEdit ? (
                 <div className="mt-4">
@@ -318,14 +258,11 @@ async function ProfileContent({
 
           <aside className="flex flex-col gap-6">
             <section className="card p-5" aria-labelledby="family-h">
-              <h2 id="family-h" className="font-display text-[22px] leading-tight">
+              <h2 id="family-h" className="title-2">
                 Family
-                {relativesCount > 0 && (
-                  <span className="chip ml-2 align-middle bg-accent-soft font-sans text-accent-strong">{relativesCount}</span>
-                )}
               </h2>
 
-              <h3 className="mt-4 text-[15px] font-extrabold">Parents</h3>
+              <h3 className="mt-4 text-[15px] font-medium text-muted">Parents</h3>
               {parentFams.length ? (
                 parentFams.map((f) => (
                   <div key={f.id} className="mt-1">
@@ -357,14 +294,14 @@ async function ProfileContent({
                 </Link>
               )}
 
-              <h3 className="mt-5 text-[15px] font-extrabold">Partners and children</h3>
+              <h3 className="mt-5 text-[15px] font-medium text-muted">Partners and children</h3>
               {partnerFams.map((f) => {
                 const other = f.partner1Id === id ? f.partner2Id : f.partner1Id;
                 return (
-                  <div key={f.id} className="mt-2 rounded-3xl bg-ground p-2">
+                  <div key={f.id} className="mt-1">
                     {other ? <PersonLink pid={other} /> : <p className="p-2 text-sm text-muted">Partner unknown</p>}
                     {f.childIds.length > 0 && (
-                      <div className="ml-6 border-l-[5px] border-wood/35 pl-1">
+                      <div className="ml-6 border-l-[1.5px] border-line-strong pl-1">
                         {f.childIds.map((c) => (
                           <PersonLink key={c} pid={c} />
                         ))}
@@ -402,7 +339,7 @@ async function ProfileContent({
                 </div>
               )}
 
-              <h3 className="mt-5 text-[15px] font-extrabold">Siblings</h3>
+              <h3 className="mt-5 text-[15px] font-medium text-muted">Siblings</h3>
               {graph.siblings(id).map((s) => (
                 <PersonLink key={s} pid={s} />
               ))}
@@ -417,7 +354,7 @@ async function ProfileContent({
 
         {ownHeadProfile && (
           <section className="card p-5 md:p-6" aria-labelledby="family-details-h">
-            <h2 id="family-details-h" className="font-display text-[22px] leading-tight">
+            <h2 id="family-details-h" className="title-2">
               Your family
             </h2>
             <p className="mt-1 mb-4 text-sm text-muted">
@@ -428,14 +365,14 @@ async function ProfileContent({
         )}
 
         {ledBranches.length > 0 && (
-          <section className="card flex flex-col gap-8 p-5 md:p-6" aria-label="Family head">
+          <section className="mt-6 flex flex-col gap-10" aria-label="Family head">
             {ledBranches.map((b) => (
               <BranchPanel key={b.id} branchId={b.id} onProfile />
             ))}
           </section>
         )}
         {canEdit && (
-          <section className="flex flex-wrap items-center justify-between gap-3 rounded-[28px] bg-ground px-6 py-5">
+          <section className="flex flex-wrap items-center justify-between gap-3 rounded-[22px] px-6 py-5">
             <div>
               <h2 className="font-semibold">Delete {name}</h2>
               <p className="text-sm text-muted">Removes this person, their events and links. Their relatives stay in the tree.</p>
@@ -448,32 +385,10 @@ async function ProfileContent({
   );
 }
 
-const EVENT_PATHS: Record<string, string> = {
-  birth: "M12 3C16 3 19.5 9.5 19.5 14.5S16 21 12 21S4.5 19.5 4.5 14.5S8 3 12 3ZM5 13l3.5-2 3 2.5 3.5-3 4 2.5",
-  marriage: "M12 20S4 15 4 9.5A4 4 0 0 1 12 8a4 4 0 0 1 8 1.5C20 15 12 20 12 20Z",
-  death: "M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6L3.3 9.3l6.1-.7Z",
-};
-/** An egg for a birth, a heart for a marriage, a star for a death, a leaf for the rest. */
-function EventIcon({ type }: { type: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width="25"
-      fill="#fff"
-      stroke="var(--color-ink)"
-      strokeWidth="2.2"
-      strokeLinejoin="round"
-      strokeLinecap="round"
-    >
-      <path d={EVENT_PATHS[type] ?? "M4 20C4 9 11 4 20 4C20 14 14 20 6.5 18M4 20L13 11"} />
-    </svg>
-  );
-}
-
 export default function PersonPage(props: PageProps<"/people/[id]">) {
   return (
     <main>
-      <Suspense fallback={<HoppingBird />}>
+      <Suspense fallback={<ProfileLoading />}>
         <ProfileContent params={props.params} searchParams={props.searchParams} />
       </Suspense>
     </main>

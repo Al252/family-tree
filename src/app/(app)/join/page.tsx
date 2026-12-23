@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { HoppingBird, PageHero } from "@/components/PageHero";
+import { Loading, Page, PageHeader } from "@/components/PageHeader";
 import { sql } from "drizzle-orm";
 import { cancelJoinRequest, deleteEmptyFamily, switchFamily } from "@/app/actions/join";
 import { JoinRequestForm, StartFamilyForm } from "@/components/family/JoinForms";
@@ -51,10 +51,10 @@ async function Content({ searchParams }: { searchParams: PageProps<"/join">["sea
   );
 
   return (
-    <div className="mt-6 flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
       {mine.length > 0 && (
         <section className="card p-6">
-          <h2 className="mb-3 font-display text-[22px] leading-tight">Your families</h2>
+          <h2 className="mb-3 title-2">Your families</h2>
           <ul className="flex flex-col divide-y divide-line">
             {mine.map(({ tree, status, role, people, canDelete }) => (
               <li key={tree.id} className="flex items-center justify-between gap-3 py-3 text-sm">
@@ -104,7 +104,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/join">["sea
       ) : (
         <>
           <section className="card p-6">
-            <h2 className="font-display text-[22px] leading-tight">Find your family</h2>
+            <h2 className="title-2">Find your family</h2>
             <form className="mt-3 flex gap-2" role="search">
               <label htmlFor="surname" className="sr-only">
                 Surname
@@ -115,7 +115,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/join">["sea
             {q && cards.length === 0 && <p className="mt-4 text-sm text-muted">No other families with the surname “{q}” yet.</p>}
             <ul className="mt-4 flex flex-col gap-4">
               {cards.map(({ t, heads, branches, members }) => (
-                <li key={t.id} className="rounded-3xl bg-ground p-5">
+                <li key={t.id} className="rounded-2xl bg-ground p-5">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <h3 className="font-semibold">{t.name}</h3>
                     <span className="text-xs text-muted">
@@ -145,7 +145,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/join">["sea
           </section>
 
           <section className="card p-6">
-            <h2 className="font-display text-[22px] leading-tight">A different family?</h2>
+            <h2 className="title-2">A different family?</h2>
             <p className="mt-1 mb-4 text-sm text-muted">
               Start your own family tree. You’ll be its owner and family head, and it stays private: other people only see its name, place
               of origin and heads.
@@ -160,15 +160,15 @@ async function Content({ searchParams }: { searchParams: PageProps<"/join">["sea
 
 export default function JoinPage(props: PageProps<"/join">) {
   return (
-    <main>
-      <PageHero title="Find your flock" field="leaf" birds={["New arrival", "Welcome wagon", "Neighbour"]}>
+    <Page>
+      <PageHeader title="Your family">
         <p>Join your family’s tree, or start a new one.</p>
-      </PageHero>
-      <div className="mx-auto w-full max-w-3xl px-4 pt-2 pb-10 md:px-8">
-        <Suspense fallback={<HoppingBird />}>
+      </PageHeader>
+      <div>
+        <Suspense fallback={<Loading />}>
           <Content searchParams={props.searchParams} />
         </Suspense>
       </div>
-    </main>
+    </Page>
   );
 }

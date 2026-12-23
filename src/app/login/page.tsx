@@ -21,6 +21,7 @@ async function Form({ searchParams }: { searchParams: PageProps<"/login">["searc
           Your account has been deleted.
         </p>
       )}
+      <h1 className="mb-6 text-[32px] leading-tight font-semibold tracking-tight">Welcome back</h1>
       <LoginForm next={next} />
       <p className="mt-6 text-sm text-muted">
         New here?{" "}

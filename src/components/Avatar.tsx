@@ -1,37 +1,16 @@
 /* eslint-disable @next/next/no-img-element */
-import { birdFor } from "@/lib/birds";
-import { Bird } from "./Bird";
+import { initials, tintFor } from "@/lib/tint";
 
-/** Someone's photo in a round frame, or their bird. */
-export function Avatar({
-  name,
-  photoUrl,
-  size = 40,
-  living = true,
-  className = "",
-}: {
-  name: string;
-  photoUrl?: string | null;
-  size?: number;
-  living?: boolean;
-  className?: string;
-}) {
-  const look = birdFor(name);
-  const ring = size >= 60 ? 4 : 2;
+/** Someone's photo in a circle, or their initials on their family line's tint. */
+export function Avatar({ name, photoUrl, size = 40, className = "" }: { name: string; photoUrl?: string | null; size?: number; className?: string }) {
+  const [light, deep] = tintFor(name);
   return (
     <span
       aria-hidden="true"
-      className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-full ${className}`}
-      style={{ width: size, height: size, background: look.field, boxShadow: photoUrl ? `0 0 0 ${ring}px ${look.field}` : undefined }}
+      className={`avatar relative flex shrink-0 items-center justify-center overflow-hidden rounded-full font-medium text-white select-none ${className}`}
+      style={{ width: size, height: size, fontSize: size * 0.36, background: `linear-gradient(160deg, ${light}, ${deep})` }}
     >
-      {photoUrl ? (
-        <img src={photoUrl} alt="" width={size} height={size} className="h-full w-full object-cover" />
-      ) : (
-        // Sits a little low, so the frame crops the feet and the face fills it.
-        <span className="absolute" style={{ width: size * 0.86, height: size * 0.86, top: size * 0.19 }}>
-          <Bird name={name} size="100%" plain={!living} />
-        </span>
-      )}
+      {photoUrl ? <img src={photoUrl} alt="" width={size} height={size} draggable={false} className="h-full w-full object-cover" /> : initials(name)}
     </span>
   );
 }

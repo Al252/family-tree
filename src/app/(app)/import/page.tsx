@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { HoppingBird, PageHero } from "@/components/PageHero";
+import { Loading, Page, PageHeader } from "@/components/PageHeader";
 import { GedcomImport } from "@/components/import/GedcomImport";
 import { hasRole, requirePageUser } from "@/server/auth";
 
@@ -22,17 +22,17 @@ export const metadata = { title: "Import and export" };
 
 export default function ImportPage() {
   return (
-    <main>
-      <PageHero title="Import and export" field="leaf" birds={["Carrier", "Long haul", "Parcel"]} />
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 pt-2 pb-10 md:px-8">
+    <Page>
+      <PageHeader title="Import and export" />
+      <div className="flex flex-col gap-10">
         <section>
-          <h2 className="font-display text-[26px]">Bring in a family file</h2>
-          <Suspense fallback={<HoppingBird />}>
+          <h2 className="title-2">Bring in a family file</h2>
+          <Suspense fallback={<Loading />}>
             <ImportSection />
           </Suspense>
         </section>
         <section className="card p-6">
-          <h2 className="font-display text-[22px] leading-tight">Export and back up</h2>
+          <h2 className="title-2">Export and back up</h2>
           <p className="mt-1 text-sm text-muted">Your family’s data stays yours. Download it any time.</p>
           <div className="mt-4 flex flex-col gap-3 sm:flex-row">
             <a href="/export/gedcom" className="btn-primary">
@@ -47,6 +47,6 @@ export default function ImportPage() {
           </p>
         </section>
       </div>
-    </main>
+    </Page>
   );
 }

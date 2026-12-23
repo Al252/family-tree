@@ -8,10 +8,11 @@ Built with Next.js 16 (App Router, TypeScript), PostgreSQL with Drizzle ORM, and
 
 - **People**: names (including birth surname and nickname), sex, fuzzy birth and death dates ("abt 1890", "bet 1850 and 1855") and places, notes, living/deceased.
 - **Relationships**: parents, partners, children and siblings, using a GEDCOM-style family (union) model, so remarriages, single parents and adopted/step children fit. Link someone new or someone already in the tree; unlink from a profile.
-- **Tree view**: ancestors, descendants and hourglass views, 1 to 10 generations, pan with drag or arrow keys, zoom with pinch, ctrl+scroll or the buttons, double-click to refocus. Works on phones, with a bottom sheet for the selected person. The tree grows under a sky that follows the visitor's clock (or their choice), and big trees only draw what is near the screen.
-- **Birds**: everyone without a photo is drawn as a bird. It follows from their name alone (`src/lib/birds.ts`), so it is the same everywhere and nothing is stored. People who have died never wear hats or glasses. All movement stops for visitors who ask their device for reduced motion, and bird sounds are off until turned on.
-- **How are we related?**: pick two people and a bird flies the route between them, with the relationship in words ("first cousin once removed"). The same words appear on profiles for people linked to an account.
-- **Play**: an eight-question quiz made from the family's own tree. Nothing is saved.
+- **Tree view**: everyone, ancestors, descendants and hourglass views, 1 to 10 generations. The camera (`src/lib/camera.ts`) follows the finger, keeps momentum and springs back at the edges; pinch, ctrl+scroll, the buttons or the keyboard zoom, and double-click refocuses. Zoomed out, names grow, then shorten, then leave only faces. Selecting someone lights up the people they come from and those who come from them. Big trees only draw what is near the screen.
+- **Move through time**: drag along the years, or press play, and people appear as they are born. Missing birth years are estimated from close relatives (`src/lib/lifetimes.ts`), only for this picture and never stored. Profiles have the same idea for one life: slide across it to see how old everyone was.
+- **Look**: light and dark follow the device. People without a photo show their initials on a tint chosen from their surname (`src/lib/tint.ts`), so nothing is stored. Movement stops for visitors who ask their device for reduced motion.
+- **How are we related?**: pick two people and a light travels the line between them, with the relationship in words ("first cousin once removed").
+- **Search** (⌘K, Ctrl+K or `/`): finds people by name or by what they are to you ("grandmother"). On the tree it flies to them; elsewhere it opens their profile.
 - **Profiles and photos**: life events, family links, photo and PDF upload with thumbnails, profile photo.
 - **Search**: fuzzy name search (handles misspellings) using Postgres trigrams.
 - **GEDCOM**: import 5.5.1 / 7.0 files with a preview, warnings and duplicate matching; export the whole tree as GEDCOM 5.5.1; full JSON backup.
@@ -88,9 +89,9 @@ Notes:
 src/
   app/            routes: (app)/tree, people, photos, import, settings; login; media and export handlers
   app/actions/    server actions (people, photos, GEDCOM, sign-in)
-  components/     UI, including tree/TreeCanvas.tsx (pan/zoom, controls), TreeWorld.tsx (birds and branches), Sky.tsx; Bird.tsx, PageHero.tsx
+  components/     UI, including tree/TreeCanvas.tsx (camera, controls), TreeWorld.tsx (people and lines), TimeBar.tsx; Spotlight.tsx (search)
   db/             Drizzle schema and client
-  lib/            pure logic: dates.ts, gedcom.ts, tree-layout.ts, kinship.ts, quiz.ts, birds.ts, session.ts
+  lib/            pure logic: dates.ts, gedcom.ts, tree-layout.ts, camera.ts, lifetimes.ts, kinship.ts, find.ts, tint.ts, session.ts
   server/         server-only data access, relationship linking, storage, export
 drizzle/          SQL migrations
 tests/            Vitest unit tests

@@ -26,7 +26,7 @@ export function GedcomImport() {
   if (result?.ok && result.imported) {
     return (
       <div className="card p-6">
-        <h2 className="font-display text-[22px] leading-tight">Import finished</h2>
+        <h2 className="title-2">Import finished</h2>
         <p className="mt-2 text-sm text-ink-2">
           Added {result.imported.people} people and {result.imported.families} families
           {result.imported.merged ? `, and matched ${result.imported.merged} people who were already in the tree` : ""}.
@@ -52,7 +52,7 @@ export function GedcomImport() {
           type="file"
           accept=".ged,.gedcom,text/plain"
           onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-          className="w-full min-w-0 text-sm file:mr-3 file:cursor-pointer file:rounded-xl file:border-0 file:bg-accent-soft file:px-4 file:py-2.5 file:font-extrabold file:text-accent-strong"
+          className="w-full min-w-0 text-sm "
         />
         <div>
           <button className="btn-secondary" disabled={!file || previewing}>
@@ -68,7 +68,7 @@ export function GedcomImport() {
 
       {preview?.ok && (
         <form action={withFile(importAction)} className="card flex flex-col gap-4 p-6">
-          <h2 className="font-display text-[22px] leading-tight">2. Review and import</h2>
+          <h2 className="title-2">2. Review and import</h2>
           <dl className="grid grid-cols-3 gap-3 text-center">
             {[
               ["People", preview.people],
@@ -87,7 +87,7 @@ export function GedcomImport() {
             {preview.version ? ` · GEDCOM ${preview.version}` : ""}
           </p>
           {!!preview.duplicates?.length && (
-            <div className="rounded-xl border border-line p-4">
+            <div className="rounded-2xl border border-line p-4">
               <p className="text-sm font-semibold">{preview.duplicates.length} people look like they are already in your tree</p>
               <p className="mt-1 text-xs text-muted">Same name and birth year.</p>
               <ul className="mt-2 max-h-40 overflow-y-auto text-sm text-ink-2">
@@ -98,7 +98,7 @@ export function GedcomImport() {
                   </li>
                 ))}
               </ul>
-              <label className="mt-3 flex items-center gap-2 text-sm">
+              <label className="mt-3 flex cursor-pointer items-center gap-3 text-sm">
                 <input type="checkbox" name="merge" defaultChecked /> Use the existing person instead of adding a copy
               </label>
             </div>

@@ -1,17 +1,24 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Avatar } from "@/components/Avatar";
-import { CloseIcon, FitIcon, MinusIcon, PathIcon, PlayIcon, PlusIcon, SearchIcon, SoundIcon, SunMoonIcon } from "@/components/icons";
-import { chirp } from "@/lib/chirp";
-import { kinPath, kinship } from "@/lib/kinship";
-import { CARD_H, CARD_W, FamilyGraph, layoutTree, type TreeFamily, type TreePerson, type TreeView } from "@/lib/tree-layout";
-import { useStored } from "@/lib/use-stored";
+import { CloseIcon, FitIcon, MinusIcon, PathIcon, PlusIcon, TimeIcon } from "@/components/icons";
+import { Segmented } from "@/components/Segmented";
+import { GO_TO } from "@/components/Spotlight";
+import { Camera, type View } from "@/lib/camera";
+import { kinPath } from "@/lib/kinship";
+import { lifetimes } from "@/lib/lifetimes";
+import { CARD_H, CARD_W, FamilyGraph, layoutTree, tracePath, type TreeFamily, type TreePerson, type TreeView } from "@/lib/tree-layout";
 import { PersonPanel } from "./PersonPanel";
-import { SKIES, Sky, useClockSky, type SkyTime } from "./Sky";
-import { TreeWorld, type Trail } from "./TreeWorld";
+import { RelatedCard } from "./RelatedCard";
+import { TimeBar } from "./TimeBar";
+import { TreeWorld, type Trace } from "./TreeWorld";
 
-export type CanvasPerson = TreePerson & { birthPlace: string | null; birthText: string | null };
+export type CanvasPerson = TreePerson & {
+  birthPlace: string | null;
+  birthText: string | null;
+  birthYear: number | null;
+  deathYear: number | null;
+};
 
 interface Props {
   people: CanvasPerson[];
@@ -24,27 +31,27 @@ interface Props {
   familyName: string;
   /** The person this account is linked to, for "How are we related?". */
   meId: string | null;
-  /** Someone who was just added, to hatch on arrival. */
-  hatching: string | null;
+  /** Someone who was just added, to welcome on arrival. */
+  arrived: string | null;
+  thisYear: number;
   /** Viewers see no add or edit controls. */
   canEdit?: boolean;
 }
 
-const VIEWS: { id: TreeView; label: string; hint: string }[] = [
-  { id: "everyone", label: "Everyone", hint: "The whole family" },
-  { id: "hourglass", label: "Hourglass", hint: "Ancestors and descendants of one person" },
-  { id: "ancestors", label: "Ancestors", hint: "Parents, grandparents and further back" },
-  { id: "descendants", label: "Descendants", hint: "Children, grandchildren and further down" },
+const VIEWS: { id: TreeView; label: string }[] = [
+  { id: "everyone", label: "Everyone" },
+  { id: "hourglass", label: "Hourglass" },
+  { id: "ancestors", label: "Ancestors" },
+  { id: "descendants", label: "Descendants" },
 ];
 
 const MIN_K = 0.15;
 const MAX_K = 2;
-const clampK = (k: number) => Math.min(MAX_K, Math.max(MIN_K, k));
-const fold = (s: string) =>
-  s
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase();
+const WIDE = 1024;
+type Cover = "none" | "person" | "card" | "time";
+
+/** Zooming out, names first grow to stay readable, then shorten to a first name, then leave only faces. */
+const zoomLevel = (k: number) => (k < 0.36 ? "far" : k < 0.66 ? "mid" : k < 0.95 ? "wide" : "near");
 
 export function TreeCanvas({
   people,
@@ -56,32 +63,25 @@ export function TreeCanvas({
   defaultFocus,
   familyName,
   meId,
-  hatching,
+  arrived,
+  thisYear,
   canEdit = true,
 }: Props) {
   const graph = useMemo(() => new FamilyGraph(people, families), [people, families]);
   const byId = useMemo(() => new Map(people.map((p) => [p.id, p])), [people]);
+  const lives = useMemo(() => lifetimes(graph, people, thisYear), [graph, people, thisYear]);
+  const partnersOf = useMemo(() => {
+    const map = new Map(families.map((f) => [f.id, [f.partner1Id, f.partner2Id].filter((p): p is string => !!p)]));
+    return (id: string) => map.get(id) ?? [];
+  }, [families]);
 
   const [view, setView] = useState<TreeView>(initialView);
   const [focus, setFocus] = useState<string>(initialFocus ?? initialSelected ?? defaultFocus);
   const [depth, setDepth] = useState(initialDepth);
-  const [selected, setSelectedState] = useState<string | null>(initialSelected ?? (hatching || initialView === "everyone" ? null : focus));
-  // On phones the person sheet covers the tree, so it only opens once someone is tapped.
-  const [sheetOpen, setSheetOpen] = useState(!!initialSelected);
-  const [t, setT] = useState({ x: 0, y: 0, k: 1 });
-  const [animate, setAnimate] = useState(false);
+  const [selected, setSelected] = useState<string | null>(initialSelected);
   // "How are we related?": from one person, to another once picked.
   const [link, setLink] = useState<{ from: string; to: string | null } | null>(null);
-  const [arrived, setArrived] = useState(false);
-  const [sound, setSound] = useStored("ft-sound", "off");
-  const [skyChoice, setSkyChoice] = useStored("ft-sky", "auto");
-  const clockSky = useClockSky();
-  const sky: SkyTime = (SKIES as readonly string[]).includes(skyChoice) ? (skyChoice as SkyTime) : clockSky;
-
-  const setSelected = (id: string | null) => {
-    setSelectedState(id);
-    setSheetOpen(!!id);
-  };
+  const [year, setYear] = useState<number | null>(null);
 
   const layout = useMemo(
     () => layoutTree(graph, focus, { view, generationsUp: depth, generationsDown: depth }),
@@ -89,13 +89,164 @@ export function TreeCanvas({
   );
   const placed = useMemo(() => new Map(layout.nodes.map((n) => [n.id, n])), [layout]);
 
+  const chain = useMemo(() => (link?.to ? kinPath(graph, link.from, link.to) : null), [graph, link]);
+  const trace = useMemo<Trace | null>(() => {
+    const t = chain && tracePath(graph, layout, chain);
+    if (!t) return null;
+    return { points: t.points, reached: new Map(chain.map((id, i) => [id, t.reached[i]])), run: Math.min(3, 0.9 + chain.length * 0.3) };
+  }, [chain, graph, layout]);
+
+  // Whoever is selected keeps the people they come from, and those who come from them, bright.
+  const lit = useMemo(() => {
+    if (chain) return new Set(chain);
+    if (!selected || link || year !== null) return null;
+    const out = new Set([selected, ...graph.partners(selected)]);
+    const walk = (id: string, next: (id: string) => string[]) => {
+      for (const n of next(id)) {
+        if (out.has(n)) continue;
+        out.add(n);
+        walk(n, next);
+      }
+    };
+    walk(selected, (id) => graph.parents(id));
+    walk(selected, (id) => graph.children(id));
+    return out;
+  }, [chain, selected, link, year, graph]);
+
+  // ---- Camera ----
   const viewport = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState<[number, number]>([1600, 1000]);
+  const world = useRef<HTMLDivElement>(null);
+  const camera = useRef<Camera | null>(null);
+  const [windowKey, setWindowKey] = useState<string | null>(null);
+  const big = layout.nodes.length > 80;
+  const isBig = useRef(big);
+
   useEffect(() => {
-    const watch = new ResizeObserver(([e]) => setSize([e.contentRect.width, e.contentRect.height]));
-    if (viewport.current) watch.observe(viewport.current);
-    return () => watch.disconnect();
+    const el = viewport.current!;
+    let frame = 0;
+    let last = 0;
+    const draw = ({ x, y, k }: View) => {
+      const w = world.current;
+      if (!w) return;
+      w.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${k})`;
+      const zoom = zoomLevel(k);
+      if (w.dataset.zoom !== zoom) w.dataset.zoom = zoom;
+      if (!isBig.current) return;
+      // Big trees only draw what is on or near the screen, in steps, so most drags redraw nothing.
+      const step = Math.max(400, el.clientWidth / k / 2);
+      const left = Math.floor(-x / k / step - 1) * step;
+      const top = Math.floor(-y / k / step - 1) * step;
+      setWindowKey(
+        [left, top, left + Math.ceil(el.clientWidth / k / step + 3) * step, top + Math.ceil(el.clientHeight / k / step + 3) * step].map(Math.round).join(),
+      );
+    };
+    const loop = (now: number) => {
+      const more = cam.tick(last ? (now - last) / 1000 : 1 / 60);
+      last = now;
+      frame = more ? requestAnimationFrame(loop) : 0;
+    };
+    const cam = new Camera(draw, () => {
+      if (frame) return;
+      last = 0;
+      frame = requestAnimationFrame(loop);
+    });
+    cam.minK = MIN_K;
+    cam.maxK = MAX_K;
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const setCalm = () => (cam.still = calm.matches);
+    setCalm();
+    calm.addEventListener("change", setCalm);
+    const watch = new ResizeObserver(() => cam.setSize(el.clientWidth, el.clientHeight));
+    watch.observe(el);
+    cam.setSize(el.clientWidth, el.clientHeight);
+    camera.current = cam;
+    return () => {
+      cancelAnimationFrame(frame);
+      watch.disconnect();
+      calm.removeEventListener("change", setCalm);
+    };
   }, []);
+
+  /** The part of the screen left free by the bars, and by the person panel, the related card or the time bar. */
+  const room = useCallback((cover: Cover) => {
+    const el = viewport.current!;
+    const wide = window.innerWidth >= WIDE;
+    const phone = window.innerWidth < 768;
+    const right = cover === "person" && wide ? 384 : 0;
+    const top = 84;
+    const dock = phone ? 164 : 96;
+    const below = cover === "person" ? (wide ? dock : el.clientHeight * 0.5) : cover === "card" ? (phone ? 390 : 310) : cover === "time" ? (phone ? 270 : 210) : dock;
+    return { x: 0, y: top, width: el.clientWidth - right, height: Math.max(150, el.clientHeight - top - below) };
+  }, []);
+
+  const flyTo = useCallback(
+    (id: string, k: number, cover: Cover = "person") => {
+      const node = placed.get(id);
+      if (!camera.current || !node) return;
+      const r = room(cover);
+      camera.current.fly(node.x + CARD_W / 2, node.y + CARD_H / 2, k, r.x + r.width / 2, r.y + r.height / 2);
+    },
+    [placed, room],
+  );
+
+  /** Show a rectangle of the tree as large as fits. */
+  const frame = useCallback(
+    (box: { x: number; y: number; width: number; height: number }, cover: Cover, gentle = false) => {
+      if (!camera.current || !box.width) return;
+      const r = room(cover);
+      const k = Math.min(MAX_K, Math.max(MIN_K, Math.min(r.width / box.width, r.height / box.height, 1.1)));
+      camera.current.fly(box.x + box.width / 2, box.y + box.height / 2, k, r.x + r.width / 2, r.y + r.height / 2, gentle ? 4.5 : undefined);
+    },
+    [room],
+  );
+  const whole = useMemo(() => ({ x: 0, y: 0, width: layout.width, height: layout.height }), [layout]);
+
+  // When what is shown changes: all of it if it can be read that way, otherwise centred on the person that matters.
+  const started = useRef(false);
+  const timeOn = year !== null;
+  useEffect(() => {
+    const cam = camera.current;
+    if (!cam || !layout.width) return;
+    isBig.current = big;
+    cam.setWorld(layout.width, layout.height);
+    const first = !started.current;
+    started.current = true;
+    const place = () => {
+      if (timeOn) return frame(whole, "time", true);
+      if (chain) {
+        const spots = chain.map((id) => placed.get(id)).filter((n) => !!n);
+        const x = Math.min(...spots.map((n) => n.x)) - 30;
+        const y = Math.min(...spots.map((n) => n.y)) - 30;
+        const width = Math.max(...spots.map((n) => n.x)) + CARD_W + 30 - x;
+        const height = Math.max(...spots.map((n) => n.y)) + CARD_H + 20 - y;
+        return frame({ x, y, width, height }, "card", true);
+      }
+      const cover: Cover = selected ? "person" : "none";
+      const r = room(cover);
+      const fitK = Math.min(r.width / layout.width, r.height / layout.height, 1);
+      const middle = [selected, arrived, view === "everyone" ? meId : focus].find((id) => id && placed.has(id)) ?? layout.nodes[0].id;
+      // The whole family is an overview, so accept a smaller scale before giving up on fitting it.
+      if (fitK >= (view === "everyone" ? 0.45 : 0.55)) frame(whole, cover);
+      else flyTo(middle, Math.max(0.68, Math.min(1, r.width / 900)), cover);
+    };
+    if (first && !cam.still) {
+      // Open a little way back from where it will come to rest.
+      cam.still = true;
+      place();
+      cam.still = false;
+      const { x, y, k } = cam.view;
+      const [w, h] = [viewport.current!.clientWidth / 2, viewport.current!.clientHeight / 2];
+      const target = [(w - x) / k, (h - y) / k] as const;
+      cam.jump(target[0], target[1], k * 0.8, w, h);
+      cam.fly(target[0], target[1], k, w, h, 4);
+      const el = world.current!;
+      const done = window.setTimeout(() => delete el.dataset.intro, 2600);
+      return () => window.clearTimeout(done);
+    }
+    place();
+    // Selecting someone moves the camera by itself; only a new layout, a new route or time should re-frame.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layout, chain, timeOn]);
 
   // Keep the URL in step so a refresh or a shared link opens the same view.
   useEffect(() => {
@@ -105,133 +256,38 @@ export function TreeCanvas({
     else url.searchParams.set("focus", focus);
     if (depth !== 3 && view !== "everyone") url.searchParams.set("gen", String(depth));
     else url.searchParams.delete("gen");
-    if (selected && (view === "everyone" || selected !== focus)) url.searchParams.set("selected", selected);
+    if (selected) url.searchParams.set("selected", selected);
     else url.searchParams.delete("selected");
     url.searchParams.delete("new");
     window.history.replaceState(window.history.state, "", url);
   }, [focus, view, depth, selected]);
 
-  const glide = () => {
-    setAnimate(true);
-    window.setTimeout(() => setAnimate(false), 450);
-  };
-
-  /**
-   * The part of the canvas not covered: by the controls, by the person card (at the side on wide screens, a sheet
-   * from below on phones, where the controls make way for it), or by the "How are we related?" card.
-   */
-  const room = useCallback((cover: "none" | "person" | "link") => {
-    const rect = viewport.current!.getBoundingClientRect();
-    const wide = window.innerWidth >= 1024;
-    const right = cover === "person" && wide ? 364 : 0;
-    const top = wide ? 76 : cover === "none" ? 124 : 12;
-    const below = cover === "link" ? 226 : wide ? 12 : cover === "person" ? window.innerHeight / 2 : 76;
-    return { x: 0, y: top, width: rect.width - right, height: Math.max(150, rect.height - top - below) };
-  }, []);
-
-  const centerOn = useCallback(
-    (id: string, k?: number) => {
-      const node = placed.get(id);
-      if (!viewport.current || !node) return;
-      const r = room("person");
-      setT((cur) => {
-        const kk = clampK(k ?? Math.max(cur.k, 0.7));
-        return { k: kk, x: r.x + r.width / 2 - (node.x + CARD_W / 2) * kk, y: r.y + r.height / 2 - (node.y + CARD_H / 2) * kk };
-      });
-    },
-    [placed, room],
-  );
-
-  /** Slide someone out from under the person card (at the side, or from below on phones) and the controls. */
-  const reveal = (id: string) => {
-    const node = placed.get(id);
-    if (!viewport.current || !node) return;
-    const r = room("person");
-    const into = (at: number, size: number, from: number, space: number) =>
-      Math.min(Math.max(at, from), Math.max(from, from + space - size)) - at;
-    const dx = into(t.x + node.x * t.k, CARD_W * t.k, r.x + 8, r.width - 16);
-    const dy = into(t.y + node.y * t.k, CARD_H * t.k, r.y + 8, r.height - 16);
-    if (!dx && !dy) return;
-    glide();
-    setT((cur) => ({ ...cur, x: cur.x + dx, y: cur.y + dy }));
-  };
-
-  /** Show a rectangle of the tree as large as fits. */
-  const frame = useCallback(
-    (box: { x: number; y: number; width: number; height: number }, cover: "none" | "person" | "link") => {
-      if (!viewport.current || !box.width) return;
-      const r = room(cover);
-      const k = clampK(Math.min(r.width / box.width, r.height / box.height, 1.15));
-      setT({ k, x: r.x + (r.width - box.width * k) / 2 - box.x * k, y: r.y + (r.height - box.height * k) / 2 - box.y * k });
-    },
-    [room],
-  );
-  const fit = useCallback(
-    () => frame({ x: 0, y: 0, width: layout.width, height: layout.height }, sheetOpen ? "person" : "none"),
-    [frame, layout, sheetOpen],
-  );
-
-  const chain = useMemo(() => (link?.to ? kinPath(graph, link.from, link.to) : null), [graph, link]);
-  const trail = useMemo<Trail | null>(() => (chain ? { ids: chain, key: chain.join() } : null), [chain]);
-
-  // When the layout changes: show it whole if it can be read that way, otherwise centre on the person that matters.
-  useEffect(() => {
-    if (!viewport.current || !layout.width) return;
-    glide();
-    if (chain) {
-      const spots = chain.map((id) => placed.get(id)).filter((n) => !!n);
-      const x = Math.min(...spots.map((n) => n.x)) - 40;
-      const y = Math.min(...spots.map((n) => n.y)) - 70;
-      frame(
-        {
-          x,
-          y,
-          width: Math.max(...spots.map((n) => n.x)) + CARD_W + 40 - x,
-          height: Math.max(...spots.map((n) => n.y)) + CARD_H + 20 - y,
-        },
-        "link",
-      );
-      return;
-    }
-    const r = room(sheetOpen ? "person" : "none");
-    const fitK = Math.min(r.width / layout.width, r.height / layout.height, 1);
-    // The whole-family view is an overview, so accept a smaller scale before giving up on fitting it.
-    if (fitK >= (view === "everyone" ? 0.35 : 0.5)) fit();
-    // Too big to read whole: start with you, or with the oldest couple of the biggest family line.
-    else centerOn(view === "everyone" ? (meId ?? layout.nodes[0].id) : focus, Math.max(0.6, Math.min(1, r.width / 900)));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layout, chain]);
-
-  // ---- Pan and zoom (mouse, trackpad, touch, keyboard) ----
+  // ---- Hands on: mouse, trackpad, touch, keyboard ----
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const gesture = useRef<{ x: number; y: number; dist: number; moved: boolean } | null>(null);
+  const track = useRef<{ t: number; x: number; y: number }[]>([]);
   const lastMoved = useRef(false);
-
-  const zoomAt = (factor: number, cx: number, cy: number) =>
-    setT((cur) => {
-      const k = clampK(cur.k * factor);
-      const f = k / cur.k;
-      return { k, x: cx - (cx - cur.x) * f, y: cy - (cy - cur.y) * f };
-    });
-
-  const zoomBy = (factor: number) => {
-    const rect = viewport.current?.getBoundingClientRect();
-    if (!rect) return;
-    glide();
-    zoomAt(factor, rect.width / 2, rect.height / 2);
-  };
 
   useEffect(() => {
     const el = viewport.current;
     if (!el) return;
+    let idle = 0;
     const onWheel = (e: WheelEvent) => {
+      if ((e.target as HTMLElement).closest("[data-no-pan]")) return;
       e.preventDefault();
+      const cam = camera.current!;
       const rect = el.getBoundingClientRect();
-      if (e.ctrlKey || e.metaKey) zoomAt(Math.exp(-e.deltaY * 0.01), e.clientX - rect.left, e.clientY - rect.top);
-      else setT((cur) => ({ ...cur, x: cur.x - e.deltaX, y: cur.y - e.deltaY }));
+      const line = e.deltaMode ? 16 : 1;
+      if (e.ctrlKey || e.metaKey) cam.zoom(Math.exp(-Math.max(-40, Math.min(40, e.deltaY * line)) * 0.01), e.clientX - rect.left, e.clientY - rect.top);
+      else cam.pan(-(e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX) * line, e.shiftKey && !e.deltaX ? 0 : -e.deltaY * line);
+      window.clearTimeout(idle);
+      idle = window.setTimeout(() => cam.settle(), 130);
     };
     el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
+    return () => {
+      window.clearTimeout(idle);
+      el.removeEventListener("wheel", onWheel);
+    };
   }, []);
 
   const mid = () => {
@@ -243,171 +299,151 @@ export function TreeCanvas({
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
-    if ((e.target as HTMLElement).closest("[data-no-pan]")) return;
+    if ((e.target as HTMLElement).closest("[data-no-pan]") || (e.pointerType === "mouse" && e.button !== 0)) return;
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     gesture.current = { ...mid(), moved: false };
     lastMoved.current = false;
+    track.current = [];
+    camera.current?.grab();
   };
 
   const onPointerMove = (e: React.PointerEvent) => {
-    if (!pointers.current.has(e.pointerId) || !gesture.current) return;
+    const g = gesture.current;
+    if (!pointers.current.has(e.pointerId) || !g) return;
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const m = mid();
-    const g = gesture.current;
     const dx = m.x - g.x;
     const dy = m.y - g.y;
-    if (!g.moved && Math.abs(dx) + Math.abs(dy) < 4 && pointers.current.size < 2) return;
-    if (!g.moved) {
-      g.moved = true;
-      // Capture only once a drag starts, so plain clicks still reach the person cards.
-      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    }
+    if (!g.moved && Math.abs(dx) + Math.abs(dy) < 5 && pointers.current.size < 2) return;
+    // Capture only once a drag starts, so plain clicks still reach people.
+    if (!g.moved) (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     lastMoved.current = true;
-    const rect = viewport.current!.getBoundingClientRect();
-    setT((cur) => {
-      let { x, y, k } = cur;
-      x += dx;
-      y += dy;
-      if (g.dist && m.dist) {
-        const nk = clampK(k * (m.dist / g.dist));
-        const f = nk / k;
-        const cx = m.x - rect.left;
-        const cy = m.y - rect.top;
-        x = cx - (cx - x) * f;
-        y = cy - (cy - y) * f;
-        k = nk;
-      }
-      return { x, y, k };
-    });
+    const cam = camera.current!;
+    cam.pan(dx, dy);
+    if (g.dist && m.dist) {
+      const rect = viewport.current!.getBoundingClientRect();
+      cam.zoom(m.dist / g.dist, m.x - rect.left, m.y - rect.top);
+    }
+    track.current.push({ t: e.timeStamp, x: m.x, y: m.y });
     gesture.current = { ...m, moved: true };
   };
 
   const onPointerUp = (e: React.PointerEvent) => {
-    pointers.current.delete(e.pointerId);
-    gesture.current = pointers.current.size ? { ...mid(), moved: true } : null;
+    if (!pointers.current.delete(e.pointerId)) return;
+    if (pointers.current.size) {
+      gesture.current = { ...mid(), moved: true };
+      track.current = [];
+      return;
+    }
+    gesture.current = null;
+    const recent = track.current.filter((p) => e.timeStamp - p.t < 90);
+    const [a, b] = [recent[0], recent.at(-1)];
+    const s = a && b ? (b.t - a.t) / 1000 : 0;
+    if (s > 0.008) camera.current?.release((b!.x - a.x) / s, (b!.y - a.y) / s);
+    else camera.current?.release();
+  };
+
+  const zoomBy = (factor: number) => {
+    const cam = camera.current;
+    if (!cam) return;
+    const r = room(selected ? "person" : "none");
+    const [ax, ay] = [r.x + r.width / 2, r.y + r.height / 2];
+    const { x, y, k } = cam.view;
+    cam.fly((ax - x) / k, (ay - y) / k, Math.min(MAX_K, Math.max(MIN_K, k * factor)), ax, ay, 11);
+  };
+
+  const nudge = (dx: number, dy: number) => {
+    const cam = camera.current!;
+    cam.release(dx * 7, dy * 7);
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
-    if ((e.target as HTMLElement).closest("input, select")) return;
-    const step = 60;
-    const moves: Record<string, [number, number]> = {
-      ArrowLeft: [step, 0],
-      ArrowRight: [-step, 0],
-      ArrowUp: [0, step],
-      ArrowDown: [0, -step],
-    };
+    if ((e.target as HTMLElement).closest("input, select, [data-no-pan]")) {
+      if (e.key === "Escape") reset();
+      return;
+    }
+    const moves: Record<string, [number, number]> = { ArrowLeft: [60, 0], ArrowRight: [-60, 0], ArrowUp: [0, 60], ArrowDown: [0, -60] };
     if (moves[e.key]) {
       e.preventDefault();
-      const [dx, dy] = moves[e.key];
-      setT((cur) => ({ ...cur, x: cur.x + dx, y: cur.y + dy }));
-    } else if (e.key === "+" || e.key === "=") zoomBy(1.2);
-    else if (e.key === "-") zoomBy(1 / 1.2);
-    else if (e.key === "Escape") {
-      setSelected(null);
-      endLink();
-    }
+      nudge(...moves[e.key]);
+    } else if (e.key === "+" || e.key === "=") zoomBy(1.35);
+    else if (e.key === "-") zoomBy(1 / 1.35);
+    else if (e.key === "0") frame(whole, selected ? "person" : "none");
+    else if (e.key === "Escape") reset();
   };
 
-  const endLink = () => {
+  // ---- What people can do ----
+  const reset = () => {
+    setSelected(null);
     setLink(null);
-    setArrived(false);
+    setYear(null);
   };
   const connect = (from: string, to: string | null) => {
     setSelected(null);
-    setArrived(false);
+    setYear(null);
     setView("everyone"); // the only view sure to hold them both
     setLink({ from, to });
   };
-
-  const showFocused = (id: string, nextView: TreeView = view === "everyone" ? "hourglass" : view) => {
-    endLink();
+  const centreOn = (id: string, next: TreeView = view === "everyone" ? "hourglass" : view) => {
+    setLink(null);
+    setYear(null);
     setFocus(id);
-    setView(nextView);
+    setView(next);
     setSelected(id);
   };
-
-  /** Jump to someone: centre on them here if they are shown, otherwise refocus on them. */
+  /** Go to someone: fly there if they are shown, otherwise rebuild the view around them. */
   const goTo = (id: string) => {
-    endLink();
+    if (!placed.has(id)) return centreOn(id);
+    setLink(null);
+    setYear(null);
     setSelected(id);
-    if (sound === "on") chirp(byId.get(id)?.name ?? "");
-    if (placed.has(id)) {
-      glide();
-      centerOn(id, Math.max(t.k, 0.8));
-    } else showFocused(id);
+    flyTo(id, Math.max(camera.current?.view.k ?? 1, 0.9));
   };
-
-  const selectedPerson = selected ? byId.get(selected) : undefined;
-  const focusPerson = byId.get(focus);
-  const linkedIds = useMemo(() => {
-    if (!selected) return new Set<string>();
-    return new Set([
-      selected,
-      ...graph.parents(selected),
-      ...graph.partners(selected),
-      ...graph.children(selected),
-      ...graph.siblings(selected),
-    ]);
-  }, [graph, selected]);
-  const allIds = useMemo(() => new Set(people.map((p) => p.id)), [people]);
-  const partnerOf = useCallback((id: string) => graph.partners(id)[0], [graph]);
-
-  // The tree itself is memoised, so what it calls must keep its identity while the tree is dragged.
-  const pickNow = (id: string) => {
+  const pick = (id: string) => {
     if (lastMoved.current) return;
-    if (sound === "on") chirp(byId.get(id)?.name ?? "");
     if (link && !link.to) {
       if (id !== link.from) connect(link.from, id);
       return;
     }
-    endLink();
-    setSelected(id);
-    reveal(id);
+    if (selected === id) return;
+    goTo(id);
   };
-  const latest = useRef({ pickNow, showFocused, sound });
+  // The tree itself is memoised, so what it calls must keep its identity.
+  const latest = useRef({ pick, centreOn, goTo });
   useEffect(() => {
-    latest.current = { pickNow, showFocused, sound };
+    latest.current = { pick, centreOn, goTo };
   });
-  const onPick = useCallback((id: string) => latest.current.pickNow(id), []);
-  const onRefocus = useCallback((id: string) => latest.current.showFocused(id), []);
-  const endOfTrail = chain?.at(-1);
-  const onArrive = useCallback(() => {
-    setArrived(true);
-    if (latest.current.sound === "on" && endOfTrail) chirp(endOfTrail, 4);
-  }, [endOfTrail]);
+  const onPick = useCallback((id: string) => latest.current.pick(id), []);
+  const onRefocus = useCallback((id: string) => latest.current.centreOn(id), []);
+  useEffect(() => {
+    const go = (e: Event) => {
+      e.preventDefault();
+      latest.current.goTo((e as CustomEvent<string>).detail);
+    };
+    window.addEventListener(GO_TO, go);
+    return () => window.removeEventListener(GO_TO, go);
+  }, []);
 
-  const surprise = () => {
-    const others = people.filter((p) => p.id !== selected);
-    if (others.length) goTo(others[Math.floor(Math.random() * others.length)].id);
+  const changeView = (v: TreeView) => {
+    if (v !== "everyone" && view === "everyone") setFocus(selected ?? meId ?? focus);
+    setLink(null);
+    setYear(null);
+    setView(v);
   };
 
-  // Big trees only draw what is on or near the screen, in steps, so most drags redraw nothing.
-  const windowKey = useMemo(() => {
-    if (layout.nodes.length <= 80) return null;
-    const [w, h] = size;
-    const step = Math.max(400, w / t.k / 2);
-    const left = Math.floor(-t.x / t.k / step - 1) * step;
-    const top = Math.floor(-t.y / t.k / step - 1) * step;
-    return [left, top, left + Math.ceil(w / t.k / step + 3) * step, top + Math.ceil(h / t.k / step + 3) * step].map(Math.round).join();
-  }, [layout, t, size]);
-
-  const subtitle =
-    view === "everyone"
-      ? `Whole family · ${people.length} ${people.length === 1 ? "person" : "people"}`
-      : `${VIEWS.find((v) => v.id === view)!.label} of ${focusPerson?.name ?? "—"} · ${layout.nodes.length} shown`;
-
-  // On phones the person sheet and the "related" card need the space the controls take.
-  const covered = !!link || (!!selectedPerson && sheetOpen);
-  const round =
-    "flex h-12 w-12 cursor-pointer items-center justify-center rounded-full bg-white text-ink shadow-[0_3px_0_rgba(20,40,30,0.22)] transition-transform duration-200 ease-spring hover:scale-110 active:scale-95";
-  const nextSky = SKIES[(SKIES.indexOf(sky) + 1) % SKIES.length];
+  const person = selected && !link && year === null ? byId.get(selected) : undefined;
+  const firstYear = useMemo(() => Math.min(...[...lives.values()].map((l) => l.born ?? Infinity)), [lives]);
+  const hasTime = Number.isFinite(firstYear) && firstYear < thisYear;
+  const n = view === "everyone" ? people.length : layout.nodes.length;
+  const newcomer = arrived ? byId.get(arrived) : undefined;
+  const tool = "press flex h-11 min-w-11 cursor-pointer items-center justify-center gap-2 rounded-full text-[15px] font-medium hover:bg-ink/6";
 
   return (
     <div
       ref={viewport}
       tabIndex={0}
       role="application"
-      aria-label="Family tree. Drag to move, pinch or use plus and minus to zoom, arrow keys to pan."
+      aria-label="Family tree. Drag to move, pinch or use plus and minus to zoom, arrow keys to move around."
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -416,197 +452,171 @@ export function TreeCanvas({
       onClick={(e) => {
         if (e.target === e.currentTarget && !lastMoved.current) setSelected(null);
       }}
-      className="relative h-[calc(100dvh-128px)] min-h-[420px] flex-1 cursor-grab touch-none overflow-hidden select-none active:cursor-grabbing md:h-[calc(100dvh-64px)] md:flex-none"
-      style={{ "--px": `${t.x}px`, "--py": `${t.y}px` } as React.CSSProperties}
+      onDoubleClick={(e) => e.target === e.currentTarget && zoomBy(1.6)}
+      className="tree-ground fixed inset-0 cursor-grab touch-none overflow-hidden outline-none select-none active:cursor-grabbing"
     >
-      <Sky time={sky} />
       <div
-        className="absolute top-0 left-0 origin-top-left will-change-transform"
-        style={{
-          transform: `translate(${t.x}px, ${t.y}px) scale(${t.k})`,
-          transition: animate ? "transform 420ms cubic-bezier(.2,.7,.2,1)" : "none",
-          width: layout.width,
-          height: layout.height,
-          pointerEvents: "none",
-        }}
+        ref={world}
+        data-intro=""
+        className="world pointer-events-none absolute top-0 left-0 origin-top-left will-change-transform [&_.node]:pointer-events-auto"
+        style={{ width: layout.width, height: layout.height }}
       >
-        <div className="[&_button]:pointer-events-auto">
-          <TreeWorld
-            key={`${view}-${view === "everyone" ? "" : focus}-${depth}`}
-            layout={layout}
-            windowKey={windowKey}
-            byId={byId}
-            partnerOf={partnerOf}
-            focus={view === "everyone" ? null : focus}
-            selected={link?.to ? null : link ? link.from : selected}
-            linked={link ? allIds : linkedIds}
-            trail={trail}
-            arrived={arrived}
-            hatching={hatching}
-            meId={meId}
-            onPick={onPick}
-            onRefocus={onRefocus}
-            onArrive={onArrive}
-          />
+        <TreeWorld
+          layout={layout}
+          windowKey={big ? windowKey : null}
+          byId={byId}
+          partnersOf={partnersOf}
+          lives={lives}
+          year={year}
+          selected={person?.id ?? (link ? link.from : null)}
+          lit={lit}
+          trace={trace}
+          arrived={arrived}
+          meId={meId}
+          onPick={onPick}
+          onRefocus={onRefocus}
+        />
+      </div>
+
+      <div className={`pointer-events-none absolute top-19 left-5 transition-opacity duration-300 md:left-7 ${person || link || timeOn ? "max-lg:opacity-0" : ""}`}>
+        <div className="relative isolate before:absolute before:-inset-3 before:-z-10 before:rounded-full before:bg-ground/90 before:blur-xl max-md:[animation:fade_700ms_4s_reverse_forwards]">
+        <h1 className="text-[26px] leading-tight font-semibold tracking-tight md:text-[32px]">{familyName}</h1>
+        <p className="text-[15px] text-muted">
+          {view === "everyone" ? "" : `${VIEWS.find((v) => v.id === view)!.label} of ${byId.get(focus)?.name ?? "someone"}, `}
+          {n} {n === 1 ? "person" : "people"}
+        </p>
         </div>
       </div>
 
-      <div
-        data-no-pan
-        className={`pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-start gap-2 *:pointer-events-auto md:inset-x-4 md:top-4 ${selectedPerson ? "lg:right-[372px]" : ""} ${covered ? "max-lg:hidden" : ""}`}
-      >
-        <div className="rounded-3xl bg-white px-4 py-1.5 shadow-[0_3px_0_rgba(20,40,30,0.18)] max-xl:sr-only">
-          <h1 className="font-display text-lg leading-tight">{familyName}</h1>
-          <p className="max-w-60 truncate text-[13px] font-semibold text-muted">{subtitle}</p>
-        </div>
-        <FindPerson people={people} onPick={goTo} />
-        <div className="flex max-w-full items-center gap-2">
-          <div
-            role="group"
-            aria-label="Tree view"
-            className="flex h-12 min-w-0 gap-0.5 overflow-x-auto rounded-full bg-white p-1.5 shadow-[0_3px_0_rgba(20,40,30,0.18)]"
-          >
-            {VIEWS.map((v) => (
-              <button
-                key={v.id}
-                type="button"
-                title={v.hint}
-                aria-pressed={view === v.id}
-                onClick={() => {
-                  if (v.id !== "everyone" && view === "everyone") setFocus(selected ?? meId ?? focus);
-                  endLink();
-                  setView(v.id);
-                }}
-                className={`shrink-0 cursor-pointer rounded-full px-2 text-[13px] font-extrabold sm:text-sm transition-colors sm:px-3.5 ${view === v.id ? "bg-forest text-white" : "text-ink-2 hover:bg-ground"}`}
-              >
-                {v.label}
-              </button>
-            ))}
-          </div>
-          {view !== "everyone" && (
-            <label className="flex h-12 items-center gap-1.5 rounded-full bg-white px-3 text-sm font-bold shadow-[0_3px_0_rgba(20,40,30,0.18)]">
-              <span className="sr-only sm:not-sr-only">Generations</span>
+      {!link && !timeOn && (
+        <div
+          data-no-pan
+          className={`rise absolute inset-x-0 bottom-[max(92px,calc(80px+env(safe-area-inset-bottom)))] flex justify-center transition-[right] duration-500 ease-out md:bottom-6 ${person ? "max-lg:hidden lg:right-[384px]" : ""}`}
+        >
+          <div className="glass flex max-w-[calc(100vw-24px)] cursor-auto items-center gap-1 rounded-full p-1.5">
+            <Segmented label="Tree view" options={VIEWS} value={view} onChange={changeView} small className="max-lg:hidden" />
+            <label className="relative lg:hidden">
+              <span className="sr-only">Tree view</span>
               <select
-                value={depth}
-                onChange={(e) => setDepth(Number(e.target.value))}
-                aria-label="Generations"
-                className="h-9 cursor-pointer rounded-full bg-ground px-2 font-extrabold"
+                value={view}
+                onChange={(e) => changeView(e.target.value as TreeView)}
+                className="h-11 cursor-pointer appearance-none rounded-full bg-fill px-4 text-[15px] font-medium"
               >
-                {[1, 2, 3, 4, 5, 6, 8, 10].map((n) => (
-                  <option key={n} value={n}>
-                    {n}
+                {VIEWS.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.label}
                   </option>
                 ))}
               </select>
             </label>
-          )}
+            {view !== "everyone" && (
+              <div role="group" aria-label="Generations" className="flex items-center rounded-full bg-fill">
+                <button type="button" aria-label="Fewer generations" disabled={depth <= 1} onClick={() => setDepth(depth - 1)} className={`${tool} disabled:opacity-35`}>
+                  <MinusIcon size={17} />
+                </button>
+                <span aria-live="polite" className="min-w-5 text-center text-[15px] font-medium tabular-nums">
+                  {depth}
+                  <span className="sr-only"> generations</span>
+                </span>
+                <button type="button" aria-label="More generations" disabled={depth >= 10} onClick={() => setDepth(depth + 1)} className={`${tool} disabled:opacity-35`}>
+                  <PlusIcon size={17} />
+                </button>
+              </div>
+            )}
+            {hasTime && (
+              <button
+                type="button"
+                aria-label="Move through time"
+                title="Move through time"
+                onClick={() => {
+                  setSelected(null);
+                  setView("everyone");
+                  setYear(thisYear);
+                }}
+                className={`${tool} xl:px-4`}
+              >
+                <TimeIcon size={21} />
+                <span className="max-xl:hidden">Time</span>
+              </button>
+            )}
+            {people.length > 1 && (
+              <button
+                type="button"
+                aria-label="How are two people related?"
+                title="How are two people related?"
+                onClick={() => connect(selected ?? meId ?? focus, null)}
+                className={`${tool} xl:px-4`}
+              >
+                <PathIcon size={20} />
+                <span className="max-xl:hidden">Related</span>
+              </button>
+            )}
+            <button type="button" aria-label="Show the whole tree" title="Show the whole tree" onClick={() => frame(whole, person ? "person" : "none")} className={tool}>
+              <FitIcon size={19} />
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
-      <div data-no-pan className={`absolute bottom-4 left-3 flex gap-2 md:left-4 md:gap-2.5 ${covered ? "max-lg:hidden" : ""}`}>
-        <button
-          type="button"
-          onClick={surprise}
-          aria-label="Surprise me: visit someone at random"
-          title="Surprise me"
-          className={`${round} !bg-sun hover:rotate-12`}
+      {!link && !timeOn && (
+        <div
+          data-no-pan
+          className={`glass absolute right-6 bottom-6 flex flex-col rounded-full p-1.5 transition-transform duration-500 ease-out max-md:hidden ${person ? "max-lg:hidden lg:-translate-x-[372px]" : ""}`}
         >
-          <PlayIcon size={24} />
-        </button>
-        {people.length > 1 && (
-          <button
-            type="button"
-            onClick={() => connect(selected ?? meId ?? focus, null)}
-            aria-label="How are two people related?"
-            title="How are two people related?"
-            className={round}
-          >
-            <PathIcon size={23} />
+          <button type="button" aria-label="Zoom in" onClick={() => zoomBy(1.35)} className={tool}>
+            <PlusIcon size={19} />
           </button>
-        )}
-        <button
-          type="button"
-          onClick={() => setSkyChoice(nextSky === clockSky ? "auto" : nextSky)}
-          aria-label={`Change the sky to ${nextSky}`}
-          title={`Change the sky to ${nextSky}`}
-          className={round}
-        >
-          <SunMoonIcon size={24} />
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            if (sound !== "on") chirp("hello", 3);
-            setSound(sound === "on" ? "off" : "on");
-          }}
-          aria-pressed={sound === "on"}
-          aria-label="Bird sounds"
-          title={sound === "on" ? "Turn bird sounds off" : "Turn bird sounds on"}
-          className={round}
-        >
-          <SoundIcon on={sound === "on"} size={23} />
-        </button>
-      </div>
+          <button type="button" aria-label="Zoom out" onClick={() => zoomBy(1 / 1.35)} className={tool}>
+            <MinusIcon size={19} />
+          </button>
+        </div>
+      )}
 
-      <div
-        data-no-pan
-        className={`absolute right-3 bottom-4 flex flex-col overflow-hidden rounded-full bg-white shadow-[0_3px_0_rgba(20,40,30,0.22)] md:right-4 ${selected ? "lg:right-[376px]" : ""}`}
-      >
-        <button
-          type="button"
-          aria-label="Zoom in"
-          onClick={() => zoomBy(1.25)}
-          className="flex h-12 w-12 cursor-pointer items-center justify-center hover:bg-ground"
-        >
-          <PlusIcon />
-        </button>
-        <button
-          type="button"
-          aria-label="Zoom out"
-          onClick={() => zoomBy(1 / 1.25)}
-          className="flex h-12 w-12 cursor-pointer items-center justify-center hover:bg-ground"
-        >
-          <MinusIcon />
-        </button>
-        <button
-          type="button"
-          aria-label="Show the whole tree"
-          onClick={() => {
-            glide();
-            fit();
-          }}
-          className="flex h-12 w-12 cursor-pointer items-center justify-center hover:bg-ground"
-        >
-          <FitIcon />
-        </button>
-      </div>
+      {timeOn && (
+        <TimeBar
+          year={year}
+          from={Math.floor(firstYear)}
+          to={thisYear}
+          people={people}
+          lives={lives}
+          onYear={setYear}
+          onClose={() => setYear(null)}
+        />
+      )}
 
       {link && (
-        <LinkBanner
+        <RelatedCard
+          key={`${link.from}-${link.to}`}
           link={link}
           chain={chain}
-          arrived={arrived}
+          run={trace?.run ?? 0}
           graph={graph}
           byId={byId}
           meId={meId}
-          onClose={endLink}
+          onClose={() => setLink(null)}
           onAgain={() => connect(link.from, null)}
         />
       )}
-      {hatching && byId.get(hatching) && !link && !selectedPerson && <HatchToast name={byId.get(hatching)!.name} />}
 
-      {selectedPerson && !link && (
+      {newcomer && !person && !link && !timeOn && (
+        <p
+          role="status"
+          className="glass pointer-events-none absolute top-20 left-1/2 w-max max-w-[90%] -translate-x-1/2 rounded-full px-5 py-3 text-center text-[15px] font-medium [animation:rise_600ms_var(--ease-out)_700ms_backwards,fade_500ms_6s_reverse_forwards]"
+        >
+          {newcomer.name} is on the tree
+        </p>
+      )}
+
+      {person && (
         <PersonPanel
-          key={selectedPerson.id}
-          person={selectedPerson}
+          person={person}
           graph={graph}
           byId={byId}
           focusId={view === "everyone" ? null : focus}
           meId={meId}
           onSelect={goTo}
-          onFocus={(id) => showFocused(id, "hourglass")}
-          onConnect={() => (meId && meId !== selectedPerson.id ? connect(meId, selectedPerson.id) : connect(selectedPerson.id, null))}
-          sheetOpen={sheetOpen}
+          onFocus={(id) => centreOn(id, "hourglass")}
+          onConnect={() => (meId && meId !== person.id ? connect(meId, person.id) : connect(person.id, null))}
           onClose={() => setSelected(null)}
           canEdit={canEdit}
         />
@@ -615,183 +625,16 @@ export function TreeCanvas({
   );
 }
 
-function HatchToast({ name }: { name: string }) {
+export function CloseButton({ label, onClick, className = "" }: { label: string; onClick: () => void; className?: string }) {
   return (
-    <p
-      role="status"
-      className="pointer-events-none absolute top-20 left-1/2 w-max max-w-[90%] -translate-x-1/2 rounded-full bg-forest px-6 py-3 text-center font-display text-lg text-white [animation:pop-in_500ms_var(--ease-spring)_2100ms_both]"
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      className={`press flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-ink/8 text-ink-2 hover:bg-ink/14 ${className}`}
     >
-      Welcome to the tree, {name}!
-    </p>
+      <CloseIcon size={17} strokeWidth={2.2} />
+    </button>
   );
 }
 
-/** Asks for the second person, then says what they are to each other and through whom. */
-function LinkBanner({
-  link,
-  chain,
-  arrived,
-  graph,
-  byId,
-  meId,
-  onClose,
-  onAgain,
-}: {
-  link: { from: string; to: string | null };
-  chain: string[] | null;
-  arrived: boolean;
-  graph: FamilyGraph;
-  byId: Map<string, CanvasPerson>;
-  meId: string | null;
-  onClose: () => void;
-  onAgain: () => void;
-}) {
-  const from = byId.get(link.from);
-  const to = link.to ? byId.get(link.to) : null;
-  if (!from) return null;
-  const word = link.to ? kinship(graph, link.from, link.to) : null;
-  const whose = link.from === meId ? "your" : `${from.name}’s`;
-  const pair = link.from === meId ? `you and ${to?.name}` : `${from.name} and ${to?.name}`;
-  return (
-    <div
-      data-no-pan
-      role="status"
-      className="pop-in absolute inset-x-3 bottom-4 z-20 mx-auto max-w-2xl cursor-auto rounded-[28px] bg-white p-4 shadow-[0_8px_30px_rgba(10,40,30,0.3)] md:bottom-5 md:p-5"
-    >
-      <button
-        type="button"
-        aria-label="Close"
-        onClick={onClose}
-        className="absolute top-3 right-3 flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-muted hover:bg-ground"
-      >
-        <CloseIcon />
-      </button>
-      {!to ? (
-        <div className="flex items-center gap-3 pr-10">
-          <Avatar name={from.name} photoUrl={from.photoUrl} size={52} living={from.isLiving} />
-          <p className="text-[17px] font-bold">Now tap anyone to see how they’re related to {link.from === meId ? "you" : from.name}.</p>
-        </div>
-      ) : (
-        <>
-          <p className="pr-10 font-display text-xl leading-tight text-balance md:text-2xl">
-            {!chain
-              ? `The tree doesn’t join ${pair} yet.`
-              : !arrived
-                ? `Flying from ${link.from === meId ? "you" : from.name} to ${to.name}…`
-                : word
-                  ? `${to.name} is ${whose} ${word}`
-                  : `Marriages join ${pair}`}
-          </p>
-          {chain && (
-            <ol className="mt-3 flex items-start gap-1 overflow-x-auto pb-1">
-              {chain.map((id, i) => {
-                const p = byId.get(id)!;
-                return (
-                  <li key={id} className="flex shrink-0 items-start gap-1">
-                    {i > 0 && <span aria-hidden="true" className="mt-5 h-1.5 w-3 rounded-full bg-sun md:w-5" />}
-                    <span className="flex w-[76px] flex-col items-center gap-1 text-center text-[13px] leading-tight font-bold">
-                      <Avatar name={p.name} photoUrl={p.photoUrl} size={46} living={p.isLiving} />
-                      <span className="line-clamp-2">{id === meId ? "You" : p.name}</span>
-                    </span>
-                  </li>
-                );
-              })}
-            </ol>
-          )}
-          <button type="button" onClick={onAgain} className="link mt-2 cursor-pointer text-[15px]">
-            Try someone else
-          </button>
-        </>
-      )}
-    </div>
-  );
-}
-
-function FindPerson({ people, onPick }: { people: CanvasPerson[]; onPick: (id: string) => void }) {
-  const [q, setQ] = useState("");
-  const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(0);
-  const matches = useMemo(() => {
-    const term = fold(q.trim());
-    if (!term) return [];
-    return people
-      .filter((p) => fold(p.name).includes(term))
-      .sort((a, b) => Number(!fold(a.name).startsWith(term)) - Number(!fold(b.name).startsWith(term)) || a.name.localeCompare(b.name))
-      .slice(0, 8);
-  }, [people, q]);
-
-  const pick = (id: string) => {
-    onPick(id);
-    setQ("");
-    setOpen(false);
-  };
-
-  return (
-    <div className="relative w-full sm:w-60">
-      <label htmlFor="find-in-tree" className="sr-only">
-        Find someone in the tree
-      </label>
-      <div className="flex h-12 cursor-text items-center gap-2 rounded-full bg-white px-4 shadow-[0_3px_0_rgba(20,40,30,0.18)] focus-within:ring-4 focus-within:ring-sun">
-        <SearchIcon className="shrink-0 text-muted" />
-        <input
-          id="find-in-tree"
-          role="combobox"
-          aria-expanded={open && matches.length > 0}
-          aria-controls="find-in-tree-list"
-          aria-activedescendant={matches[active] ? `find-${matches[active].id}` : undefined}
-          autoComplete="off"
-          value={q}
-          placeholder="Find in tree…"
-          onChange={(e) => {
-            setQ(e.target.value);
-            setOpen(true);
-            setActive(0);
-          }}
-          onFocus={() => setOpen(true)}
-          onBlur={() => window.setTimeout(() => setOpen(false), 120)}
-          onKeyDown={(e) => {
-            if (e.key === "ArrowDown") {
-              e.preventDefault();
-              setActive((a) => Math.min(a + 1, matches.length - 1));
-            } else if (e.key === "ArrowUp") {
-              e.preventDefault();
-              setActive((a) => Math.max(a - 1, 0));
-            } else if (e.key === "Enter" && matches[active]) {
-              e.preventDefault();
-              pick(matches[active].id);
-            } else if (e.key === "Escape") setOpen(false);
-          }}
-          className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted"
-        />
-      </div>
-      {open && matches.length > 0 && (
-        <ul
-          id="find-in-tree-list"
-          role="listbox"
-          className="absolute right-0 left-0 z-40 mt-2 overflow-hidden rounded-3xl bg-surface py-1.5 shadow-xl"
-        >
-          {matches.map((p, i) => (
-            <li
-              key={p.id}
-              id={`find-${p.id}`}
-              role="option"
-              aria-selected={i === active}
-              onMouseDown={(e) => {
-                e.preventDefault();
-                pick(p.id);
-              }}
-              onMouseEnter={() => setActive(i)}
-              className={`flex cursor-pointer items-center gap-2.5 px-3 py-2 ${i === active ? "bg-accent-soft" : ""}`}
-            >
-              <Avatar name={p.name} photoUrl={p.photoUrl} size={38} living={p.isLiving} />
-              <span className="min-w-0">
-                <span className="block truncate text-[15px] font-bold">{p.name}</span>
-                {p.label && <span className="block text-xs text-muted">{p.label}</span>}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}

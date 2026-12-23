@@ -2,9 +2,10 @@
 
 import { useActionState, useState } from "react";
 import type { FormState } from "@/app/actions/people";
-import { Bird } from "@/components/Bird";
+import { Avatar } from "@/components/Avatar";
+import { PersonIcon } from "@/components/icons";
+import { Segmented } from "@/components/Segmented";
 import type { PersonFormValues } from "@/lib/person-form";
-import { SPECIES_NAMES, birdFor } from "@/lib/birds";
 
 interface Props {
   action: (prev: FormState, fd: FormData) => Promise<FormState>;
@@ -25,37 +26,29 @@ export function PersonForm({ action, initial, submitLabel, hidden, existing, fam
   const [mode, setMode] = useState<"new" | "existing">("new");
   const [deceased, setDeceased] = useState(initial.living === "no" || !!initial.deathDate || !!initial.deathPlace);
 
+  const [sex, setSex] = useState(initial.sex);
   const [name, setName] = useState([initial.givenName, initial.surname]);
   const [pick, setPick] = useState("");
   const picked = mode === "existing" ? existing?.find((p) => p.id === pick) : undefined;
   const full = picked?.name ?? (mode === "existing" ? "" : name.map((n) => n.trim()).filter(Boolean).join(" "));
-  const look = birdFor(full);
 
   return (
     <form action={formAction} className="flex flex-col gap-6">
-      {/* The bird this name brings, changing as it is typed. */}
-      <div className="-mt-16 flex items-end gap-4" aria-hidden="true">
-        <span className="relative flex h-36 w-36 shrink-0 items-end justify-center rounded-[36px] pb-3 transition-colors duration-500" style={{ background: full ? look.field : "var(--color-line)" }}>
-          {full ? (
-            <span key={look.species + look.body} className="blinks">
-              <span className="hops block origin-bottom">
-                <Bird name={full} size={112} plain={deceased} />
-              </span>
-            </span>
-          ) : (
-            <svg viewBox="0 0 90 110" width="78">
-              <path d="M45 4C64 4 84 38 84 66C84 92 68 106 45 106S6 92 6 66C6 38 26 4 45 4Z" fill="#fff" />
-              <path d="M45 106C22 106 6 92 6 66C6 38 26 4 45 4C32 20 24 44 24 66C24 88 32 100 45 106Z" fill="var(--color-ground)" />
-              <circle cx="54" cy="36" r="5" fill="var(--color-line-strong)" /><circle cx="38" cy="60" r="4" fill="var(--color-line-strong)" /><circle cx="62" cy="74" r="6" fill="var(--color-line-strong)" />
-            </svg>
-          )}
-        </span>
-        <p className="pb-2 text-[15px] font-bold text-muted">{full ? `Say hello to a ${SPECIES_NAMES[look.species]}` : "Who’s in the egg? Type a name."}</p>
+      {/* The portrait their name brings, changing as it is typed. */}
+      <div className="flex flex-col items-center gap-3 text-center" aria-hidden="true">
+        {full ? (
+          <Avatar name={full} size={104} className="shadow-[0_12px_32px_rgb(0_0_0/0.14)]" />
+        ) : (
+          <span className="flex h-26 w-26 items-center justify-center rounded-full bg-fill text-muted">
+            <PersonIcon size={46} />
+          </span>
+        )}
+        <p className="min-h-7 text-xl font-semibold tracking-tight">{full}</p>
       </div>
       {hidden && Object.entries(hidden).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
 
       {state.error && (
-        <p role="alert" className="rounded-[10px] bg-danger-soft px-4 py-3 text-sm text-danger">
+        <p role="alert" className="rounded-2xl bg-danger-soft px-4 py-3 text-sm text-danger">
           {state.error}
         </p>
       )}
@@ -76,17 +69,16 @@ export function PersonForm({ action, initial, submitLabel, hidden, existing, fam
       )}
 
       {existing && existing.length > 0 && (
-        <fieldset className="flex flex-wrap gap-4">
-          <legend className="label">Who is it?</legend>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="radio" name="_mode" checked={mode === "new"} onChange={() => setMode("new")} />
-            Someone new
-          </label>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="radio" name="_mode" checked={mode === "existing"} onChange={() => setMode("existing")} />
-            Someone already in the tree
-          </label>
-        </fieldset>
+        <Segmented
+          label="Who is it?"
+          name="_mode"
+          options={[
+            { id: "new", label: "Someone new" },
+            { id: "existing", label: "Already in the tree" },
+          ]}
+          value={mode}
+          onChange={setMode}
+        />
       )}
 
       {mode === "existing" && existing ? (
@@ -133,21 +125,23 @@ export function PersonForm({ action, initial, submitLabel, hidden, existing, fam
             </div>
           </div>
 
-          <fieldset>
-            <legend className="label">Sex</legend>
-            <div className="flex flex-wrap gap-4 text-sm">
-              {[
-                ["female", "Female"],
-                ["male", "Male"],
-                ["unknown", "Unknown or other"],
-              ].map(([v, l]) => (
-                <label key={v} className="flex items-center gap-2">
-                  <input type="radio" name="sex" value={v} defaultChecked={initial.sex === v} />
-                  {l}
-                </label>
-              ))}
-            </div>
-          </fieldset>
+          <div>
+            <p className="label" aria-hidden="true">
+              Sex
+            </p>
+            <Segmented
+              label="Sex"
+              name="sex"
+              options={[
+                { id: "female", label: "Female" },
+                { id: "male", label: "Male" },
+                { id: "unknown", label: "Not known or other" },
+              ]}
+              value={sex}
+              onChange={setSex}
+              small
+            />
+          </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
@@ -164,7 +158,7 @@ export function PersonForm({ action, initial, submitLabel, hidden, existing, fam
             </div>
           </div>
 
-          <label className="flex items-center gap-2 text-sm">
+          <label className="flex cursor-pointer flex-row-reverse items-center justify-between gap-4 rounded-2xl bg-surface p-4">
             <input type="checkbox" checked={deceased} onChange={(e) => setDeceased(e.target.checked)} />
             This person has died
           </label>
@@ -206,7 +200,7 @@ export function PersonForm({ action, initial, submitLabel, hidden, existing, fam
       )}
 
       {extra}
-      <div className="flex gap-3">
+      <div className="flex gap-3 *:flex-1">
         <button type="submit" className="btn-primary" disabled={pending}>
           {pending ? "Saving…" : submitLabel}
         </button>

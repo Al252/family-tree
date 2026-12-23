@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { HoppingBird } from "@/components/PageHero";
-import { PageHero } from "@/components/PageHero";
+import { Loading, Page, PageHeader } from "@/components/PageHeader";
 import { connection } from "next/server";
 import { asc, eq, and, isNull, gt } from "drizzle-orm";
 import { logout, logoutEverywhere } from "@/app/actions/auth";
@@ -36,7 +35,7 @@ async function TreeSettings() {
   return (
     <section className="card flex flex-col gap-4 p-6">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="font-display text-[22px] leading-tight">Family</h2>
+        <h2 className="title-2">Family</h2>
         <span className="text-sm text-muted">
           {n} {n === 1 ? "person" : "people"}
         </span>
@@ -52,13 +51,13 @@ async function TreeSettings() {
 
 export default function SettingsPage() {
   return (
-    <main>
-      <PageHero title="Settings" field="lilac" birds={["Tinker", "Spanner", "Cog"]} />
-      <div className="mx-auto w-full max-w-3xl px-4 pt-2 pb-10 md:px-8 flex flex-col gap-6">
+    <Page>
+      <PageHeader title="Settings" />
+      <div className="flex flex-col gap-5">
         <Suspense fallback={<section className="card p-6 text-sm text-muted">Loading your account…</section>}>
           <AccountSettings />
         </Suspense>
-        <Suspense fallback={<HoppingBird />}>
+        <Suspense fallback={<Loading />}>
           <TreeSettings />
         </Suspense>
         <Suspense fallback={<section className="card p-6 text-sm text-muted">Checking photo storage…</section>}>
@@ -76,15 +75,15 @@ export default function SettingsPage() {
         <Suspense fallback={null}>
           <DeleteAccount />
         </Suspense>
-        <section className="card flex flex-wrap items-center justify-between gap-3 p-6 md:hidden">
-          <h2 className="font-display text-[22px] leading-tight">Import or export the tree</h2>
+        <section className="card flex flex-wrap items-center justify-between gap-3 p-6">
+          <h2 className="title-2">Import or export the tree</h2>
           <Link href="/import" className="btn-secondary">
             Open
           </Link>
         </section>
         <LegalLinks />
       </div>
-    </main>
+    </Page>
   );
 }
 
@@ -96,7 +95,7 @@ async function StorageSettings() {
   return (
     <section className="card p-6">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="font-display text-[22px] leading-tight">Photo storage</h2>
+        <h2 className="title-2">Photo storage</h2>
         <span className={`chip ${r.ok ? "bg-accent-soft text-accent-strong" : "bg-danger-soft text-danger"}`}>
           {r.ok ? "Working" : "Not working"}
         </span>
@@ -123,7 +122,7 @@ async function EmailSettings() {
   return (
     <section className="card p-6">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="font-display text-[22px] leading-tight">Email</h2>
+        <h2 className="title-2">Email</h2>
         <span className={`chip ${s && daily ? "bg-accent-soft text-accent-strong" : "bg-danger-soft text-danger"}`}>
           {!s ? "Not set up" : daily ? "Set up" : "Reminders off"}
         </span>
@@ -155,7 +154,7 @@ async function PrivacyRequests() {
   return (
     <section className="card flex flex-wrap items-center justify-between gap-3 p-6">
       <div>
-        <h2 className="font-display text-[22px] leading-tight">Privacy requests</h2>
+        <h2 className="title-2">Privacy requests</h2>
         <p className="mt-1 text-sm text-muted">
           {n ? `${n} waiting for you` : "None waiting"}. People send these from the removal page, for any family on this site.
         </p>
@@ -172,7 +171,7 @@ async function DeleteAccount() {
   const plan = await deletionPlan(me.id);
   return (
     <section className="card p-6">
-      <h2 className="mb-1 font-display text-[22px] leading-tight">Delete your account</h2>
+      <h2 className="mb-1 title-2">Delete your account</h2>
       <DeleteAccountForm plan={plan} />
     </section>
   );
@@ -185,7 +184,7 @@ async function AccountSettings() {
   return (
     <section className="card flex flex-col gap-6 p-6">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="font-display text-[22px] leading-tight">Your account</h2>
+        <h2 className="title-2">Your account</h2>
         {me.role && (
           <span className="chip bg-accent-soft text-accent-strong" title={ROLE_HINTS[me.role]}>
             {ROLE_LABELS[me.role]}
@@ -250,7 +249,7 @@ async function MembersSettings() {
   if (!hasRole(me, "owner")) {
     return (
       <section className="card p-6">
-        <h2 className="font-display text-[22px] leading-tight">Family members</h2>
+        <h2 className="title-2">Family members</h2>
         <ul className="mt-3 flex flex-col divide-y divide-line">
           {members.map((m) => (
             <li key={m.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
@@ -283,7 +282,7 @@ async function MembersSettings() {
   return (
     <section className="card flex flex-col gap-5 p-6">
       <div>
-        <h2 className="font-display text-[22px] leading-tight">Family members</h2>
+        <h2 className="title-2">Family members</h2>
         <p className="mt-1 text-sm text-muted">
           Owners manage access, editors can add and change people and photos, viewers can only look.
         </p>

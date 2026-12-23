@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { HoppingBird, PageHero } from "@/components/PageHero";
+import { Loading, Page, PageHeader } from "@/components/PageHeader";
 import { and, eq } from "drizzle-orm";
 import { unlinkMe } from "@/app/actions/family";
 import { Avatar } from "@/components/Avatar";
@@ -31,12 +31,12 @@ async function Content() {
 
   if (mine) {
     return (
-      <div className="card mt-6 flex flex-col gap-4 p-6">
+      <div className="card flex flex-col gap-4 p-6">
         <div className="flex items-center gap-4">
           <Avatar name={mine.name} photoUrl={mine.photoUrl} size={88} />
           <div>
             <p className="text-sm text-muted">Your account is linked to</p>
-            <p className="font-display text-xl">{mine.name}</p>
+            <p className="text-xl font-semibold tracking-tight">{mine.name}</p>
             {mine.label && <p className="text-sm text-muted">{mine.label}</p>}
           </div>
         </div>
@@ -59,7 +59,7 @@ async function Content() {
   const taken = new Set(linked.map((l) => l.personId));
   const waitingName = waiting?.personId ? data.people.find((p) => p.id === waiting.personId)?.name : null;
   return (
-    <div className="mt-6 flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
       {waitingName && (
         <p className="card p-4 text-sm">
           Your request to be linked to <span className="font-semibold">{waitingName}</span> is waiting for the family head’s approval.
@@ -75,7 +75,7 @@ async function Content() {
         </section>
       )}
       <section className="card p-6">
-        <h2 className="font-display text-[22px] leading-tight">Not on the tree yet?</h2>
+        <h2 className="title-2">Not on the tree yet?</h2>
         <p className="mt-1 text-sm text-muted">
           Add yourself as someone’s child, partner, parent or sibling from their profile, or start fresh here. You’ll be linked to the new
           person.
@@ -90,15 +90,15 @@ async function Content() {
 
 export default function MePage() {
   return (
-    <main>
-      <PageHero title="Which bird are you?" field="lilac" birds={["Who am I", "Mirror", "Me too"]}>
+    <Page>
+      <PageHeader title="You on the tree">
         <p>Linking your account to yourself lets you take part in your branch: approving edits as a family head, or voting for one.</p>
-      </PageHero>
-      <div className="mx-auto w-full max-w-3xl px-4 pt-2 pb-10 md:px-8">
-        <Suspense fallback={<HoppingBird />}>
+      </PageHeader>
+      <div>
+        <Suspense fallback={<Loading />}>
           <Content />
         </Suspense>
       </div>
-    </main>
+    </Page>
   );
 }

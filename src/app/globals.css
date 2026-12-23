@@ -1,270 +1,432 @@
 @import "tailwindcss";
 
 @theme inline {
-  --font-sans: var(--font-nunito), system-ui, sans-serif;
-  --font-display: var(--font-display-face), var(--font-nunito), system-ui, sans-serif;
+  --font-sans: var(--font-inter), -apple-system, system-ui, sans-serif;
 }
 
 @theme {
-  --color-ground: #f1f7ec;
+  --color-ground: #f5f5f7;
   --color-surface: #ffffff;
-  --color-line: #dfe9db;
-  --color-line-strong: #c3d3bf;
-  --color-ink: #17332a;
-  --color-ink-2: #34504a;
-  --color-muted: #536b63;
-  --color-accent: #157a4b;
-  --color-accent-strong: #0b5533;
-  --color-accent-soft: #daf4e1;
-  --color-accent-tint: #c9edd4;
-  --color-forest: #123f2f;
-  --color-forest-2: #1c5340;
-  --color-sun: #ffc93c;
-  --color-sun-strong: #e2a10f;
-  --color-coral: #ff8a68;
-  --color-sky: #8fd6ff;
-  --color-pink: #ffabc9;
-  --color-lilac: #c9b0f5;
-  --color-wood: #8a5a3b;
-  --color-danger: #b42318;
-  --color-danger-soft: #fdecea;
+  --color-raised: #ffffff;
+  --color-fill: #ececef;
+  --color-line: #e3e3e7;
+  --color-line-strong: #c9c9cf;
+  --color-ink: #1d1d1f;
+  --color-ink-2: #3f3f44;
+  --color-muted: #65656b;
+  --color-accent: #1c7550;
+  --color-accent-strong: #145c3e;
+  --color-accent-soft: #e4f1ea;
+  --color-on-accent: #ffffff;
+  --color-danger: #c2281d;
+  --color-danger-soft: #fbeae8;
+  --color-notice: #fdf3da;
+  --color-notice-ink: #6a4a00;
 
-  /* Sizes and weights a notch up from Tailwind's, for readers of every age. */
+  /* A notch up from Tailwind's small sizes, for readers of every age. */
   --text-sm: 0.9375rem;
   --text-xs: 0.8125rem;
-  --font-weight-medium: 700;
-  --font-weight-semibold: 800;
 
-  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  /* A real spring (about 12% past the mark), sampled. */
+  --ease-spring: linear(0, 0.0086, 0.0322 3%, 0.1235 6.3%, 0.5117 15.5%, 0.7 20.4%, 0.8602 25.7%, 0.9785 31.2%, 1.0251 34.5%, 1.0527 38%, 1.0637 41.8%, 1.0605 46.2%, 1.0143 60.6%, 1.0004 69%, 0.9964 78%, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-ground: #000000;
+    --color-surface: #161618;
+    --color-raised: #2a2a2d;
+    --color-fill: #26262a;
+    --color-line: #2b2b2f;
+    --color-line-strong: #4a4a50;
+    --color-ink: #f5f5f7;
+    --color-ink-2: #d2d2d7;
+    --color-muted: #a1a1a8;
+    --color-accent: #5cc795;
+    --color-accent-strong: #7fdcb0;
+    --color-accent-soft: #12301f;
+    --color-on-accent: #03170d;
+    --color-danger: #ff7a6e;
+    --color-danger-soft: #371512;
+    --color-notice: #33270a;
+    --color-notice-ink: #f4d38a;
+  }
+}
+
+:root {
+  color-scheme: light dark;
+  --glass: color-mix(in srgb, var(--color-surface) 82%, transparent);
+  --lift: 0 0 0 0.5px rgb(0 0 0 / 0.08), 0 2px 6px rgb(0 0 0 / 0.05), 0 12px 32px rgb(0 0 0 / 0.1);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --glass: color-mix(in srgb, #1f1f22 84%, transparent);
+    --lift: 0 0 0 0.5px rgb(255 255 255 / 0.16), 0 12px 32px rgb(0 0 0 / 0.5);
+  }
 }
 
 body {
-  background: var(--color-surface);
+  background: var(--color-ground);
   color: var(--color-ink);
+  letter-spacing: -0.011em;
 }
 
-:focus-visible {
-  outline: 3px solid var(--color-accent);
-  outline-offset: 2px;
+@layer base {
+  :focus-visible {
+    outline: 2.5px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--color-accent) 28%, transparent);
 }
 
 /* ---- Building blocks ---- */
 
-/* Chunky keys that press down. The edge below is the key's side. */
+@utility title-1 {
+  @apply text-[34px] leading-[1.08] font-semibold md:text-[44px];
+  letter-spacing: -0.028em;
+}
+@utility title-2 {
+  @apply text-[21px] leading-tight font-semibold;
+  letter-spacing: -0.02em;
+}
+
+/* Floating controls: see-through, so the tree carries on underneath. */
+@utility glass {
+  background: var(--glass);
+  backdrop-filter: blur(28px) saturate(1.8);
+  box-shadow: var(--lift);
+}
+
+@utility press {
+  transition: transform 260ms var(--ease-out), background-color 160ms, color 160ms, opacity 160ms;
+  &:active:not(:disabled) {
+    transform: scale(0.955);
+    transition-duration: 80ms, 160ms, 160ms, 160ms;
+  }
+}
+
 @utility btn {
-    @apply inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-2xl px-5 text-[15px] font-extrabold whitespace-nowrap select-none disabled:cursor-default disabled:opacity-60;
-    --edge: 4px;
-    margin-bottom: var(--edge);
-    box-shadow: 0 var(--edge) 0 var(--key, var(--color-line-strong));
-    transition: transform 90ms, box-shadow 90ms, background-color 150ms;
-    &:active:not(:disabled) {
-      transform: translateY(3px);
-      box-shadow: 0 1px 0 var(--key, var(--color-line-strong));
-    }
-  }
-
+  @apply press inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-full px-5 text-[15px] font-medium whitespace-nowrap select-none disabled:cursor-default disabled:opacity-50;
+}
 @utility btn-primary {
-    @apply btn bg-accent text-white hover:bg-[#1a8a56];
-    --key: var(--color-accent-strong);
-  }
-
-@utility btn-sun {
-    @apply btn bg-sun text-ink hover:bg-[#ffd45f];
-    --key: var(--color-sun-strong);
-  }
-
+  @apply btn bg-accent text-on-accent hover:bg-accent-strong;
+}
 @utility btn-secondary {
-    @apply btn border-2 border-line-strong bg-surface text-ink hover:bg-ground;
-  }
-
+  @apply btn bg-fill text-ink hover:bg-line;
+}
 @utility btn-outline {
-    @apply btn border-2 border-accent bg-surface text-accent hover:bg-accent-soft;
-    --key: var(--color-accent);
-  }
-
+  @apply btn bg-accent-soft text-accent-strong hover:opacity-80;
+}
 @utility btn-danger {
-    @apply btn border-2 border-[#f0b9b3] bg-surface text-danger hover:bg-danger-soft;
-    --key: #f0b9b3;
-  }
+  @apply btn bg-danger-soft text-danger hover:opacity-80;
+}
 
 @utility field {
-    @apply block w-full rounded-2xl border-2 border-line-strong bg-surface px-4 py-2.5 text-base text-ink transition-colors placeholder:text-muted/80 focus:border-accent focus:outline-none disabled:bg-ground disabled:text-muted;
+  @apply block w-full rounded-xl border border-line-strong bg-surface px-3.5 py-2.5 text-base text-ink placeholder:text-muted disabled:bg-fill disabled:text-muted;
+  transition: border-color 160ms, box-shadow 160ms;
+  &:focus {
+    outline: none;
+    border-color: var(--color-accent);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-accent) 22%, transparent);
   }
-
+}
 @utility label {
-    @apply mb-1.5 block text-[15px] font-bold text-ink;
-  }
-
+  @apply mb-1.5 block text-sm font-medium text-ink;
+}
 @utility card {
-    @apply rounded-[28px] border-2 border-line bg-surface;
-  }
-
+  @apply rounded-[22px] bg-surface;
+}
 @utility link {
-    @apply font-bold text-accent underline-offset-2 hover:text-accent-strong hover:underline;
-  }
-
+  @apply text-accent underline-offset-2 hover:underline;
+}
 @utility chip {
-    @apply inline-flex items-center gap-1 rounded-full px-3 py-1 text-[13px] font-extrabold;
-  }
-
+  @apply inline-flex items-center gap-1 rounded-full bg-fill px-3 py-1 text-[13px] font-medium text-ink-2;
+}
 @utility note {
-    @apply rounded-2xl bg-[#fff0c2] px-4 py-3 text-[15px] text-[#5c4300];
-  }
-
-/* The display face has one weight; never let the browser fake a bolder one. */
-html {
-  font-synthesis: none;
-}
-h2 {
-  text-wrap: balance;
+  @apply rounded-2xl bg-notice px-4 py-3 text-sm text-notice-ink;
 }
 
-input[type="radio"],
+/* On/off choices as switches. */
 input[type="checkbox"] {
-  width: 1.2rem;
-  height: 1.2rem;
-  accent-color: var(--color-accent);
+  appearance: none;
+  flex-shrink: 0;
+  width: 46px;
+  height: 28px;
+  border-radius: 99px;
+  background: var(--color-line-strong);
+  cursor: pointer;
+  transition: background-color 220ms;
+}
+input[type="checkbox"]::before {
+  content: "";
+  display: block;
+  width: 24px;
+  height: 24px;
+  margin: 2px;
+  border-radius: 99px;
+  background: #fff;
+  box-shadow: 0 2px 5px rgb(0 0 0 / 0.22);
+  transition: transform 420ms var(--ease-spring), width 160ms;
+}
+input[type="checkbox"]:checked {
+  background: var(--color-accent);
+}
+input[type="checkbox"]:checked::before {
+  transform: translateX(18px);
+}
+input[type="checkbox"]:active::before {
+  width: 28px;
+}
+input[type="checkbox"]:checked:active::before {
+  transform: translateX(14px);
 }
 
-/* ---- Birds ---- */
-
-.bird-eye {
-  transform-box: fill-box;
-  transform-origin: center;
-}
-.bird-wing {
-  transform-box: fill-box;
-  transform-origin: 70% 15%;
+input[type="file"]::file-selector-button {
+  @apply mr-3 h-10 cursor-pointer rounded-full border-0 bg-fill px-4 font-medium text-ink;
 }
 
-@keyframes blink {
-  0%, 94%, 100% { transform: scaleY(1); }
-  97% { transform: scaleY(0.08); }
+/* The sliding part of a segmented control. */
+.thumb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  opacity: 0;
 }
-@keyframes flap {
-  0%, 100% { transform: rotate(0); }
-  50% { transform: rotate(38deg); }
-}
-@keyframes hop {
-  0%, 100% { transform: translateY(0) scale(1, 1); }
-  15% { transform: translateY(0) scale(1.08, 0.88); }
-  45% { transform: translateY(-20px) scale(0.95, 1.06); }
-  75% { transform: translateY(0) scale(1.06, 0.92); }
-}
-@keyframes bob {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-3px); }
-}
-@keyframes land {
-  0% { opacity: 0; transform: translateY(-46px) scale(0.5) rotate(-14deg); }
-  60% { opacity: 1; transform: translateY(5px) scale(1.06, 0.94); }
-  100% { opacity: 1; transform: none; }
-}
-@keyframes grow {
-  from { stroke-dashoffset: 1; }
-  to { stroke-dashoffset: 0; }
-}
-@keyframes sprout {
-  from { opacity: 0; transform: scale(0); }
-  to { opacity: 1; transform: scale(1); }
-}
-@keyframes pop-in {
-  from { opacity: 0; transform: translateY(14px) scale(0.96); }
-  to { opacity: 1; transform: none; }
-}
-@keyframes drift {
-  from { transform: translateX(-30vw); }
-  to { transform: translateX(130vw); }
-}
-@keyframes twinkle {
-  50% { opacity: 0.25; }
-}
-@keyframes firefly {
-  0%, 100% { opacity: 0; transform: translate(0, 0); }
-  30%, 60% { opacity: 1; }
-  50% { transform: translate(26px, -34px); }
-}
-@keyframes wobble-egg {
-  0%, 30%, 60%, 100% { transform: rotate(0); }
-  10%, 40%, 70% { transform: rotate(-11deg); }
-  20%, 50%, 80% { transform: rotate(11deg); }
-}
-@keyframes shell-left {
-  to { opacity: 0; transform: translate(-46px, 26px) rotate(-70deg); }
-}
-@keyframes shell-right {
-  to { opacity: 0; transform: translate(46px, 26px) rotate(70deg); }
-}
-@keyframes feather {
-  0% { opacity: 1; transform: translate(0, 0) rotate(0) scale(0.4); }
-  35% { opacity: 1; transform: translate(var(--dx), var(--dy)) rotate(calc(var(--r) / 2)) scale(1); }
-  100% { opacity: 0; transform: translate(calc(var(--dx) * 1.25), calc(var(--dy) + 130px)) rotate(var(--r)) scale(1); }
-}
-@keyframes march {
-  to { stroke-dashoffset: -44; }
+.thumb[data-ready] {
+  transition: transform 460ms var(--ease-spring), width 460ms var(--ease-spring), opacity 200ms;
 }
 
-@utility pop-in {
-  animation: pop-in 420ms var(--ease-spring) backwards;
+@keyframes rise {
+  from { opacity: 0; transform: translateY(12px) scale(0.985); }
 }
-
-.blinks .bird-eye {
-  animation: blink 5.5s infinite;
-  animation-delay: var(--blink, 0s);
+@keyframes fade {
+  from { opacity: 0; }
 }
-.hops,
-.hop-on-hover:hover .hop-target,
-.hop-on-hover:focus-visible .hop-target {
-  animation: hop 520ms ease-out;
+@utility rise {
+  animation: rise 520ms var(--ease-out) backwards;
 }
-.hops .bird-wing,
-.hop-on-hover:hover .bird-wing,
-.flaps .bird-wing {
-  animation: flap 170ms ease-in-out 3;
+/* An open sheet has the bottom of the screen to itself. */
+.tab-bar {
+  transition: transform 420ms var(--ease-out), opacity 200ms;
 }
-.flaps .bird-wing {
-  animation-iteration-count: infinite;
+body:has([data-sheet]) .tab-bar {
+  transform: translateY(140%);
+  opacity: 0;
+  visibility: hidden;
+}
+@keyframes shimmer {
+  50% { opacity: 0.45; }
 }
 
 /* ---- Tree ---- */
 
-.lands .perched {
-  animation: land 620ms var(--ease-spring) both;
-  animation-delay: var(--land, 0ms);
+.tree-ground {
+  background:
+    radial-gradient(90% 70% at 50% 0%, color-mix(in srgb, var(--color-surface) 90%, transparent), transparent),
+    var(--color-ground);
 }
-.lands .limb {
+
+.node {
+  transition: transform 720ms var(--ease-spring), opacity 380ms;
+}
+.node .face {
+  transition: transform 460ms var(--ease-spring), opacity 420ms, filter 420ms, box-shadow 240ms;
+  background: var(--color-ground);
+  box-shadow: 0 0 0 4px var(--color-ground), 0 6px 18px rgb(0 0 0 / 0.14);
+}
+.node .words {
+  transition: opacity 260ms, transform 460ms var(--ease-spring);
+  transform-origin: 50% 0;
+}
+.node:hover .face {
+  transform: scale(1.06);
+}
+.node:active .face {
+  transform: scale(0.95);
+  transition-duration: 120ms;
+}
+.node[data-on] .face {
+  transform: scale(1.1);
+  box-shadow: 0 0 0 4px var(--color-ground), 0 0 0 7.5px var(--color-accent), 0 14px 34px rgb(0 0 0 / 0.24);
+}
+/* Fading what is in the circle, not the circle, keeps the lines behind it out of sight. */
+.node .avatar,
+.node .tag {
+  transition: opacity 380ms, filter 420ms;
+}
+.node[data-on] .words {
+  transform: translateY(8px);
+}
+/* The lit line passes below a single parent's portrait; it must not run through their name. */
+.node[data-traced] :is(.who, .years, .short) {
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  padding-inline: 8px;
+  background: var(--color-ground);
+  border-radius: 8px;
+}
+.node[data-dim] .face {
+  box-shadow: 0 0 0 4px var(--color-ground);
+}
+.node[data-dim] :is(.avatar, .words, .tag) {
+  opacity: 0.24;
+}
+/* Moving through time: not here yet, and no longer here. */
+.node[data-time="before"] {
+  opacity: 0;
+  pointer-events: none;
+}
+.node[data-time="before"] .face {
+  transform: scale(0.3);
+}
+.node[data-time="after"] .avatar {
+  filter: grayscale(1);
+  opacity: 0.4;
+}
+.node[data-time="after"] .words {
+  opacity: 0.55;
+}
+
+/* Further out, words grow to stay readable; then years and surnames go, then words altogether. */
+.world .who {
+  font-size: 16px;
+}
+.world .years {
+  font-size: 14px;
+}
+.world[data-zoom="wide"] .who {
+  font-size: 20px;
+}
+.world[data-zoom="wide"] .years {
+  font-size: 17px;
+}
+.world .short {
+  display: none;
+}
+.world[data-zoom="mid"] .full,
+.world[data-zoom="far"] .words {
+  display: none;
+}
+.world[data-zoom="mid"] .short {
+  display: block;
+}
+
+.line {
+  fill: none;
+  stroke: var(--color-line-strong);
+  stroke-width: 2;
+  transition: d 720ms var(--ease-out), opacity 380ms, stroke 300ms, stroke-width 300ms, stroke-dashoffset 700ms var(--ease-out);
   stroke-dasharray: 1;
-  animation: grow 700ms ease-out both;
-  animation-delay: var(--land, 0ms);
+  stroke-dashoffset: 0;
 }
-.lands .leaf {
-  transform-box: fill-box;
-  transform-origin: 0 50%;
-  animation: sprout 380ms var(--ease-spring) both;
-  animation-delay: calc(var(--land, 0ms) + 380ms);
+.line.link {
+  stroke-dasharray: none;
+  stroke-width: 1.5;
+}
+.line[data-on] {
+  stroke: var(--color-accent);
+  stroke-width: 3;
+}
+.line[data-dim] {
+  opacity: 0.35;
+}
+.line[data-hidden] {
+  opacity: 0;
+  stroke-dashoffset: 1;
 }
 
-.sky {
-  background: linear-gradient(var(--sky-1), var(--sky-2) 58%, var(--sky-3));
-  transition: background 600ms;
+@keyframes arrive {
+  from { opacity: 0; transform: scale(0.6); }
+}
+.world[data-intro] .node .pose {
+  animation: arrive 760ms var(--ease-spring) backwards;
+  animation-delay: var(--wait, 0ms);
+}
+@keyframes draw {
+  from { stroke-dashoffset: 1; opacity: 0; }
+}
+.world[data-intro] .line {
+  animation: draw 900ms var(--ease-out) backwards;
+  animation-delay: var(--wait, 0ms);
 }
 
-/* The login bird covers its eyes while a password is typed. */
-.peek-wing {
-  transform: translateY(66px);
-  transition: transform 380ms var(--ease-spring);
+.trace {
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  animation: draw var(--run) linear backwards;
 }
-.is-shy .peek-wing {
-  transform: none;
+@keyframes travel {
+  from { offset-distance: 0%; }
+  to { offset-distance: 100%; }
+}
+.spark {
+  offset-rotate: 0deg;
+  offset-distance: 100%;
+  animation: travel var(--run) linear backwards, fade 200ms calc(var(--run) - 50ms) reverse forwards;
+}
+@keyframes ring {
+  from { opacity: 0.7; transform: scale(1); }
+  to { opacity: 0; transform: scale(1.7); }
+}
+.ring {
+  animation: ring 900ms var(--ease-out) both;
+  animation-delay: var(--wait, 0ms);
+}
+
+/* ---- Moving between pages: a portrait or photo travels to its place on the next one ---- */
+
+::view-transition-group(.morph) {
+  animation-duration: 520ms;
+  animation-timing-function: var(--ease-spring);
+}
+::view-transition-image-pair(.morph) {
+  isolation: auto;
+}
+::view-transition-old(.morph),
+::view-transition-new(.morph) {
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+  border-radius: 999px;
+  overflow: clip;
+}
+::view-transition-group(site-bar) {
+  z-index: 10;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 260ms;
 }
 
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,
-  ::after {
+  ::after,
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
     animation-duration: 1ms !important;
     animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --glass: var(--color-surface);
   }
 }

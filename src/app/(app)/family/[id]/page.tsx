@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { HoppingBird } from "@/components/PageHero";
+import { Loading } from "@/components/PageHeader";
 import { notFound, redirect } from "next/navigation";
 import { BranchPanel } from "@/components/family/BranchPanel";
 import { requirePageUser } from "@/server/auth";
@@ -26,7 +26,7 @@ async function Content({ params }: { params: PageProps<"/family/[id]">["params"]
 export default function BranchPage(props: PageProps<"/family/[id]">) {
   return (
     <main className="mx-auto w-full max-w-4xl p-4 md:p-8">
-      <Suspense fallback={<HoppingBird />}>
+      <Suspense fallback={<Loading />}>
         <Content params={props.params} />
       </Suspense>
     </main>

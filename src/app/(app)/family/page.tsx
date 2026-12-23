@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { HoppingBird, PageHero } from "@/components/PageHero";
+import { Loading, Page, PageHeader } from "@/components/PageHeader";
 import { and, eq, inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { Avatar } from "@/components/Avatar";
@@ -57,13 +57,13 @@ async function Content() {
 
   return (
     <>
-      <p className="mt-1 max-w-2xl text-sm text-muted">
+      <p className="-mt-3 max-w-2xl text-muted">
         A branch is an ancestor with their partners and all their descendants. Its family head, and a second they choose, approve edits to
         anyone in it. Heads of a bigger branch can also approve edits in the smaller branches inside it.
       </p>
 
       {!me.personId && (
-        <div className="card mt-6 flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="card flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm">Link your account to yourself on the tree to take part in your branch.</p>
           <Link href="/me" className="btn-primary">
             Find yourself
@@ -87,25 +87,25 @@ async function Content() {
             <Link
               key={b.id}
               href={headPerson ? `/people/${headPerson}` : `/family/${b.id}`}
-              className="hop-on-hover card flex items-center gap-4 p-4 transition-transform duration-300 ease-spring hover:-translate-y-1 hover:border-accent md:p-5"
+              className="card flex items-center gap-4 p-4 press md:p-5"
               style={{ marginLeft: `${Math.min(depth(b), 4) * 24}px` }}
             >
-              <span className="hop-target flex shrink-0 items-end">
+              <span className="flex shrink-0 items-end">
                 <Avatar name={head ?? root?.name ?? "?"} photoUrl={graph.people.get(headPerson ?? "")?.photoUrl} size={68} />
                 {second && (
-                  <span className="-ml-5 rounded-full ring-4 ring-white">
+                  <span className="-ml-5 rounded-full ring-4 ring-surface">
                     <Avatar name={second} size={42} />
                   </span>
                 )}
               </span>
               <span className="flex min-w-0 flex-1 flex-col gap-1">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="font-display text-xl leading-tight">{root?.name ?? "Unknown"} branch</h2>
+                  <h2 className="title-2">{root?.name ?? "Unknown"} branch</h2>
                   <div className="flex flex-wrap gap-2 text-xs">
                     {mine && <span className="chip bg-accent-soft text-accent-strong">You lead this</span>}
-                    {n > 0 && <span className="chip bg-[#ffe9a8] text-[#5c4300]">{n} waiting for approval</span>}
+                    {n > 0 && <span className="chip bg-notice text-notice-ink">{n} waiting for approval</span>}
                     {open.some((o) => o.branchId === b.id) && (
-                      <span className="chip bg-[#d5efff] text-[#0d4a70]">Change of head under way</span>
+                      <span className="chip bg-fill text-ink-2">Change of head under way</span>
                     )}
                   </div>
                 </div>
@@ -121,7 +121,7 @@ async function Content() {
 
       {canCreate && data && (
         <section className="card mt-8 p-6">
-          <h2 className="mb-3 font-display text-[22px] leading-tight">Create a branch</h2>
+          <h2 className="mb-3 title-2">Create a branch</h2>
           <CreateBranchForm
             people={data.people
               .filter((p) => !list.some((b) => b.rootPersonId === p.id))
@@ -139,13 +139,13 @@ async function Content() {
 
 export default function FamilyPage() {
   return (
-    <main>
-      <PageHero title="Family heads" field="sun" birds={["Old captain owl", "Second in command", "Deputy"]} />
-      <div className="mx-auto w-full max-w-3xl px-4 pt-2 pb-10 md:px-8">
-        <Suspense fallback={<HoppingBird />}>
+    <Page>
+      <PageHeader title="Family heads" />
+      <div>
+        <Suspense fallback={<Loading />}>
           <Content />
         </Suspense>
       </div>
-    </main>
+    </Page>
   );
 }

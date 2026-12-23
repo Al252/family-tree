@@ -101,7 +101,6 @@ export default function PrivacyPage() {
 
       <h2>Cookies</h2>
       <p>We use one cookie. It keeps you signed in, for up to 30 days, and you can’t sign in without it.</p>
-      <p>If you change the sky or the bird sounds on the tree, your browser remembers that choice. It stays on your device and is never sent to us.</p>
 
       <h2>Your rights</h2>
       <p>

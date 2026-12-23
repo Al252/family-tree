@@ -77,12 +77,12 @@ export async function BranchPanel({ branchId: id, onProfile = false }: { branchI
       )}
       <header>
         {onProfile ? (
-          <h2 className="font-display text-xl md:text-2xl">
+          <h2 className="text-xl font-semibold tracking-tight md:text-2xl">
             {root?.name ?? "Unknown"} branch
             <span className="ml-2 align-middle rounded-full bg-accent-soft px-2 py-0.5 text-xs font-medium text-accent-strong">Family head options</span>
           </h2>
         ) : (
-          <h1 className="font-display text-2xl md:text-[28px]">{root?.name ?? "Unknown"} branch</h1>
+          <h1 className="text-2xl font-semibold tracking-tight md:text-[28px]">{root?.name ?? "Unknown"} branch</h1>
         )}
         <p className="mt-1 text-sm text-muted">
           {root?.name}, their partners and descendants: {b.members.size} {b.members.size === 1 ? "person" : "people"}.{" "}
@@ -93,7 +93,7 @@ export async function BranchPanel({ branchId: id, onProfile = false }: { branchI
       </header>
 
       <section className="card flex flex-col gap-4 p-6">
-        <h2 className="font-display text-[22px] leading-tight">Leaders</h2>
+        <h2 className="title-2">Leaders</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <p className="label">Family head</p>
@@ -136,7 +136,7 @@ export async function BranchPanel({ branchId: id, onProfile = false }: { branchI
       </section>
 
       <section className="card flex flex-col gap-3 p-6">
-        <h2 className="font-display text-[22px] leading-tight">Waiting for approval</h2>
+        <h2 className="title-2">Waiting for approval</h2>
         <ChangeList
           items={visibleRequests}
           canDecide={canDecide}
@@ -146,7 +146,7 @@ export async function BranchPanel({ branchId: id, onProfile = false }: { branchI
       </section>
 
       <section className="card flex flex-col gap-3 p-6">
-        <h2 className="font-display text-[22px] leading-tight">Change of head</h2>
+        <h2 className="title-2">Change of head</h2>
         {revocable && (
           <div className="flex flex-col gap-3 note">
             <p>
@@ -162,7 +162,7 @@ export async function BranchPanel({ branchId: id, onProfile = false }: { branchI
           </div>
         )}
         {succession ? (
-          <div className="flex flex-col gap-3 rounded-xl border border-line p-4">
+          <div className="flex flex-col gap-3 rounded-2xl border border-line p-4">
             {succession.status === "voting" ? (
               <>
                 <p className="text-sm">
@@ -254,7 +254,7 @@ export async function BranchPanel({ branchId: id, onProfile = false }: { branchI
       </section>
 
       <section className="card p-6">
-        <h2 className="font-display text-[22px] leading-tight">People in this branch</h2>
+        <h2 className="title-2">People in this branch</h2>
         <ul className="mt-3 grid gap-x-6 sm:grid-cols-2">
           {linkedPeople.map(({ pid, person, account }) => (
             <li key={pid} className="flex items-center justify-between gap-2 border-b border-line py-2 text-sm">

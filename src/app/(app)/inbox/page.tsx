@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { EmptyNest, HoppingBird, PageHero } from "@/components/PageHero";
+import { Empty, Loading, Page, PageHeader } from "@/components/PageHeader";
 import { readAll } from "@/app/actions/family";
 import { Avatar } from "@/components/Avatar";
 import { ChangeList } from "@/components/family/ChangeList";
@@ -47,7 +47,7 @@ async function JoinRequests({ treeId, meId, isOwner }: { treeId: string; meId: s
     .map((p) => ({ id: p.id, name: p.name, label: p.label }));
   return (
     <section className="card p-6">
-      <h2 className="mb-2 font-display text-[22px] leading-tight">Asking to join the family</h2>
+      <h2 className="mb-2 title-2">Asking to join the family</h2>
       <ul className="flex flex-col divide-y divide-line">
         {mineToDecide.map((r) => (
           <li key={r.userId} className="flex flex-col gap-3 py-3 text-sm">
@@ -79,18 +79,18 @@ async function Content() {
   const unread = notes.filter((n) => !n.readAt).length;
 
   return (
-    <div className="mt-6 flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
       {me.treeId && <JoinRequests treeId={me.treeId} meId={me.id} isOwner={me.role === "owner"} />}
       {awaiting.length > 0 && (
         <section className="card p-6">
-          <h2 className="mb-2 font-display text-[22px] leading-tight">Waiting for your approval</h2>
+          <h2 className="mb-2 title-2">Waiting for your approval</h2>
           <ChangeList items={awaiting} canDecide meId={me.id} />
         </section>
       )}
 
       <section className="card p-6">
         <div className="mb-2 flex items-center justify-between gap-3">
-          <h2 className="font-display text-[22px] leading-tight">Notifications</h2>
+          <h2 className="title-2">Notifications</h2>
           {unread > 0 && (
             <form action={readAll}>
               <button className="link text-sm">Mark all as read</button>
@@ -98,18 +98,18 @@ async function Content() {
           )}
         </div>
         {notes.length === 0 ? (
-          <EmptyNest bird="Napping post bird" title="No post today">
+          <Empty title="All caught up">
             Approvals, votes and family news will land here.
-          </EmptyNest>
+          </Empty>
         ) : (
           <ul className="flex flex-col divide-y divide-line">
             {notes.map((n) => (
               <li key={n.id} className="flex items-start gap-3 py-3 text-sm">
                 <span
-                  className={`mt-1 h-3.5 w-3.5 shrink-0 rounded-full ${n.readAt ? "bg-line" : "bg-coral ring-4 ring-coral/25"}`}
+                  className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${n.readAt ? "bg-transparent" : "bg-accent"}`}
                   aria-label={n.readAt ? undefined : "Unread"}
                 />
-                <div className={`min-w-0 flex-1 ${n.readAt ? "" : "font-bold"}`}>
+                <div className={`min-w-0 flex-1 ${n.readAt ? "" : "font-semibold"}`}>
                   {n.href ? (
                     // Not a Link: this marks the notice read and may switch family, so it must never be prefetched.
                     <a href={`/notice/${n.id}`} className="hover:underline">
@@ -128,7 +128,7 @@ async function Content() {
 
       {mine.length > 0 && (
         <section className="card p-6">
-          <h2 className="mb-2 font-display text-[22px] leading-tight">Your requests</h2>
+          <h2 className="mb-2 title-2">Your requests</h2>
           <ul className="flex flex-col divide-y divide-line text-sm">
             {mine.map((cr) => (
               <li key={cr.id} className="flex items-center justify-between gap-3 py-2">
@@ -150,13 +150,13 @@ async function Content() {
 
 export default function InboxPage() {
   return (
-    <main>
-      <PageHero title="Fresh from the post bird" field="pink" birds={["Post bird", "Letter dove", "Stamp"]} />
-      <div className="mx-auto w-full max-w-3xl px-4 pt-2 pb-10 md:px-8">
-        <Suspense fallback={<HoppingBird />}>
+    <Page>
+      <PageHeader title="Inbox" />
+      <div>
+        <Suspense fallback={<Loading />}>
           <Content />
         </Suspense>
       </div>
-    </main>
+    </Page>
   );
 }

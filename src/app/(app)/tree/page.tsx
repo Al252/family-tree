@@ -2,9 +2,6 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { switchFamily } from "@/app/actions/join";
 import { RunButton } from "@/components/family/RunButton";
-import { Bird } from "@/components/Bird";
-import { HoppingBird } from "@/components/PageHero";
-import { Sky } from "@/components/tree/Sky";
 import { TreeCanvas } from "@/components/tree/TreeCanvas";
 import { FamilyGraph, type TreeView } from "@/lib/tree-layout";
 import { hasRole, requirePageUser } from "@/server/auth";
@@ -54,7 +51,8 @@ async function TreeContent({ searchParams }: { searchParams: PageProps<"/tree">[
       defaultFocus={defaultFocus}
       familyName={tree.name}
       meId={me.personId}
-      hatching={added && ids.has(added) ? added : null}
+      arrived={added && ids.has(added) ? added : null}
+      thisYear={new Date().getUTCFullYear()}
       canEdit={canEdit}
     />
   );
@@ -62,12 +60,9 @@ async function TreeContent({ searchParams }: { searchParams: PageProps<"/tree">[
 
 function EmptyTree({ canEdit, name, others }: { canEdit: boolean; name: string; others: { id: string; name: string; people: number }[] }) {
   return (
-    <div className="relative isolate flex flex-1 flex-col items-center justify-center gap-4 p-5">
-      <div className="absolute inset-0 -z-10">
-        <Sky time="day" />
-      </div>
+    <div className="tree-ground flex flex-1 flex-col items-center justify-center gap-10 p-5">
       {others.length > 0 && (
-        <div className="card w-full max-w-lg border-accent/40 p-6">
+        <div className="card w-full max-w-lg p-6">
           <h2 className="font-semibold">Looking for another family?</h2>
           <p className="mt-1 text-sm text-muted">You’re in “{name}”, which is empty. You also belong to:</p>
           <ul className="mt-2 flex flex-col divide-y divide-line">
@@ -83,21 +78,17 @@ function EmptyTree({ canEdit, name, others }: { canEdit: boolean; name: string; 
           </ul>
         </div>
       )}
-      <div className="pop-in relative mt-16 max-w-lg rounded-[36px] bg-white p-7 pt-16 text-center md:p-10 md:pt-20">
-        <span className="blinks absolute -top-16 left-1/2 flex -translate-x-1/2 items-end">
-          <Bird name="First egg of the nest" size={128} />
-        </span>
+      <div className="rise max-w-xl text-center">
         {!canEdit ? (
           <>
-            <h1 className="font-display text-3xl md:text-4xl">No one here yet</h1>
-            <p className="mt-3 text-muted">The tree is empty. Once an editor adds people, they’ll appear here.</p>
+            <h1 className="title-1">No one here yet</h1>
+            <p className="mt-4 text-[17px] leading-relaxed text-muted">The tree is empty. Once an editor adds people, they’ll appear here.</p>
           </>
         ) : (
           <>
-            <h1 className="font-display text-3xl md:text-4xl">Hatch your family tree</h1>
-            <p className="mt-3 text-muted">
-              Everyone you add gets a bird, until you give them a photo. Begin with yourself and add parents, partners and
-              children from there, or bring in a GEDCOM file from Ancestry, MyHeritage, FamilySearch or another program.
+            <h1 className="title-1">Start your family tree</h1>
+            <p className="mt-4 text-[17px] leading-relaxed text-muted">
+              Begin with yourself and add parents, partners and children from there, or bring in a GEDCOM file from Ancestry, MyHeritage, FamilySearch or another program.
             </p>
             <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
               <Link href="/people/new" className="btn-primary">
@@ -116,7 +107,7 @@ function EmptyTree({ canEdit, name, others }: { canEdit: boolean; name: string; 
 
 export default function TreePage(props: PageProps<"/tree">) {
   return (
-    <Suspense fallback={<div className="flex flex-1 items-center justify-center bg-[#93d8ff]"><HoppingBird label="Waking the birds…" /></div>}>
+    <Suspense fallback={<div role="status" aria-label="Loading" className="tree-ground flex-1" />}>
       <TreeContent searchParams={props.searchParams} />
     </Suspense>
   );

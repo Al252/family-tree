@@ -1,9 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { Bagel_Fat_One, Nunito } from "next/font/google";
+import { Inter } from "next/font/google";
 import "./globals.css";
 
-const nunito = Nunito({ variable: "--font-nunito", subsets: ["latin", "latin-ext"] });
-const display = Bagel_Fat_One({ variable: "--font-display-face", subsets: ["latin", "latin-ext"], weight: "400" });
+// The optical size axis gives large headings their tighter display shapes.
+const inter = Inter({ variable: "--font-inter", subsets: ["latin", "latin-ext"], axes: ["opsz"] });
 
 export const metadata: Metadata = {
   title: { default: "Family Tree", template: "%s · Family Tree" },
@@ -12,12 +12,16 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#123f2f",
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f5f5f7" },
+    { media: "(prefers-color-scheme: dark)", color: "#000000" },
+  ],
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${nunito.variable} ${display.variable} h-full antialiased`}>
+    <html lang="en" className={`${inter.variable} h-full antialiased`}>
       <body className="min-h-full font-sans text-base">{children}</body>
     </html>
   );

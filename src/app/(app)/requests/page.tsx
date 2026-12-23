@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { HoppingBird, PageHero } from "@/components/PageHero";
+import { Loading, Page, PageHeader } from "@/components/PageHeader";
 import { notFound } from "next/navigation";
 import { MatchActions, ReplyForm } from "@/components/privacy/AnswerForms";
 import type { PrivacyRequest } from "@/db/schema";
@@ -30,7 +30,7 @@ async function OpenRequest({ r }: { r: PrivacyRequest }) {
     <li className="card flex flex-col gap-5 p-6">
       <div>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-display text-[22px] leading-tight">
+          <h2 className="title-2">
             {KIND[r.kind]} {r.personName}
           </h2>
           <span className="text-sm text-muted">Answer by {fmt(dueDate(r))}</span>
@@ -88,7 +88,7 @@ async function Content() {
   if ((await siteOperatorId()) !== me.id) notFound();
   const { open, closed } = await listRequests();
   return (
-    <div className="mt-6 flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
       {open.length === 0 ? (
         <p className="card p-6 text-sm text-muted">Nothing waiting for you.</p>
       ) : (
@@ -100,7 +100,7 @@ async function Content() {
       )}
       {closed.length > 0 && (
         <section className="card p-6">
-          <h2 className="font-display text-[22px] leading-tight">Answered</h2>
+          <h2 className="title-2">Answered</h2>
           <ul className="mt-2 divide-y divide-line text-sm">
             {closed.map((r) => (
               <li key={r.id} className="py-3">
@@ -122,15 +122,15 @@ async function Content() {
 
 export default function RequestsPage() {
   return (
-    <main>
-      <PageHero title="Privacy requests" field="sky" birds={["Quiet reader", "Careful keeper", "Listener"]}>
+    <Page>
+      <PageHeader title="Privacy requests">
         <p>From the public removal page. They can concern any family on this site.</p>
-      </PageHero>
-      <div className="mx-auto w-full max-w-3xl px-4 pt-2 pb-10 md:px-8">
-        <Suspense fallback={<HoppingBird />}>
+      </PageHeader>
+      <div>
+        <Suspense fallback={<Loading />}>
           <Content />
         </Suspense>
       </div>
-    </main>
+    </Page>
   );
 }

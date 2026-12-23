@@ -1,14 +1,18 @@
 "use client";
 
 import Link from "next/link";
+import { ViewTransition, useEffect, useRef } from "react";
 import { Avatar } from "@/components/Avatar";
-import { CloseIcon, PathIcon } from "@/components/icons";
-import { birdFor } from "@/lib/birds";
+import { ChevronIcon, EditIcon, FocusIcon, PathIcon, PersonIcon } from "@/components/icons";
 import { kinship } from "@/lib/kinship";
+import { opening } from "@/lib/opening";
 import type { FamilyGraph } from "@/lib/tree-layout";
-import type { CanvasPerson } from "./TreeCanvas";
+import { CloseButton, type CanvasPerson } from "./TreeCanvas";
+import { useSheet } from "./use-sheet";
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const TILE =
+  "press flex flex-1 cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl bg-ink/6 py-2.5 text-[13px] font-medium text-accent hover:bg-ink/10";
 
 export function PersonPanel({
   person,
@@ -20,7 +24,6 @@ export function PersonPanel({
   onFocus,
   onConnect,
   onClose,
-  sheetOpen,
   canEdit,
 }: {
   person: CanvasPerson;
@@ -32,128 +35,123 @@ export function PersonPanel({
   onFocus: (id: string) => void;
   onConnect: () => void;
   onClose: () => void;
-  sheetOpen: boolean;
   canEdit: boolean;
 }) {
-  const look = birdFor(person.name);
+  const sheet = useSheet(onClose);
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Newer browsers return a promise here, which must not reach React as a clean-up.
+    void scroller.current?.scrollTo(0, 0);
+  }, [person.id]);
+
   const toMe = meId && meId !== person.id ? kinship(graph, meId, person.id) : null;
   const toFocus = !toMe && focusId && focusId !== person.id ? kinship(graph, focusId, person.id) : null;
-  const sticker =
-    person.id === meId ? "This is you" : toMe ? `Your ${toMe}` : toFocus ? `${capital(toFocus)} of ${byId.get(focusId!)?.name}` : null;
+  const relation =
+    person.id === meId ? "You" : toMe ? `Your ${toMe}` : toFocus ? `${capital(toFocus)} of ${byId.get(focusId!)?.name}` : null;
   const groups: [string, string[]][] = [
     ["Parents", graph.parents(person.id)],
     ["Partners", graph.partners(person.id)],
     ["Children", graph.children(person.id)],
     ["Siblings", graph.siblings(person.id)],
   ];
-  const birth = [person.birthText && `Born ${person.birthText}`, person.birthPlace].filter(Boolean).join(" · ");
+  const birth = [person.birthText && `Born ${person.birthText}`, person.birthPlace].filter(Boolean).join(", ");
 
   return (
     <aside
+      ref={sheet}
       data-no-pan
+      data-sheet
       aria-label={`${person.name} details`}
-      className={`${sheetOpen ? "" : "max-lg:hidden"} pop-in fixed inset-x-0 bottom-16 z-30 max-h-[50dvh] flex cursor-auto touch-auto flex-col overflow-hidden rounded-t-[32px] bg-surface shadow-[0_-8px_30px_rgba(10,40,30,0.25)] select-text md:bottom-0 lg:absolute lg:inset-x-auto lg:top-4 lg:right-4 lg:bottom-auto lg:max-h-[calc(100%-32px)] lg:w-[340px] lg:rounded-[32px] lg:shadow-[0_10px_40px_rgba(10,40,30,0.3)]`}
+      className="glass fixed inset-x-0 bottom-0 z-30 flex h-[88dvh] cursor-auto flex-col overflow-hidden rounded-t-[30px] select-text max-lg:invisible lg:absolute lg:inset-x-auto lg:top-20 lg:right-6 lg:bottom-auto lg:h-auto lg:max-h-[calc(100%-104px)] lg:w-[348px] lg:rounded-[30px] lg:[animation:rise_460ms_var(--ease-out)]"
     >
-      <div className="min-h-0 overflow-y-auto overscroll-contain">
-        <div className="relative px-5 pt-5 pb-9" style={{ background: look.field }}>
-          <button
-            type="button"
-            aria-label="Close details"
-            onClick={onClose}
-            className="absolute top-3 right-3 flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-white/70 text-ink hover:bg-white"
-          >
-            <CloseIcon />
-          </button>
-          <div className="blinks hop-on-hover flex items-end gap-3 pr-10">
-            <span className="hop-target rounded-full ring-4 ring-white/70">
-              <Avatar key={person.id} name={person.name} photoUrl={person.photoUrl} size={84} living={person.isLiving} />
-            </span>
-            {sticker && <p className="chip mb-1 -rotate-3 rounded-2xl bg-white text-ink">{sticker}</p>}
+      <div data-grab className="flex h-6 shrink-0 touch-none items-center justify-center lg:hidden">
+        <span className="h-[5px] w-10 rounded-full bg-ink/22" />
+      </div>
+      <CloseButton label="Close details" onClick={onClose} className="absolute top-4 right-4 z-10" />
+      <div ref={scroller} data-scroll className="min-h-0 overflow-y-auto overscroll-contain px-5 pb-8 lg:pt-6 lg:pb-5">
+        <div key={person.id} className="[animation:fade_320ms]">
+          <div className="flex items-center gap-4 lg:flex-col lg:text-center">
+            <ViewTransition name={`face-${person.id}`} share="morph" default="none">
+              <span className="rounded-full">
+                <Avatar name={person.name} photoUrl={person.photoUrl} size={96} />
+              </span>
+            </ViewTransition>
+            <div className="min-w-0 max-lg:pr-10">
+              {relation && <p className="text-[15px] font-medium text-accent">{relation}</p>}
+              <h2 className="text-2xl leading-tight font-semibold tracking-tight break-words">{person.name}</h2>
+              <p className="mt-1 text-[15px] text-muted">{birth || person.label || "No dates yet"}</p>
+              {!person.isLiving && person.label && birth && <p className="text-[15px] text-muted">{person.label}</p>}
+            </div>
           </div>
-          <svg viewBox="0 0 340 24" preserveAspectRatio="none" className="absolute inset-x-0 -bottom-px h-5 w-full" aria-hidden="true">
-            <path d="M0 24V12C70 -4 130 2 190 10S300 20 340 6V24Z" fill="var(--color-surface)" />
-          </svg>
-        </div>
-        <div className="px-5 pb-5">
-          <h2 className="font-display text-[26px] leading-tight break-words">{person.name}</h2>
-          <p className="mt-1 text-[15px] text-muted">{birth || person.label || "No dates yet"}</p>
-          {!person.isLiving && person.label && birth && <p className="text-[15px] text-muted">{person.label}</p>}
 
-          <div className="mt-4 grid grid-cols-2 gap-2.5">
-            <Link href={`/people/${person.id}`} className="btn-primary px-2">
+          <div className="mt-5 flex gap-2">
+            <Link href={`/people/${person.id}`} onClick={() => opening.set(person)} className={TILE}>
+              <PersonIcon size={22} />
               Profile
             </Link>
-            {person.id !== focusId ? (
-              <button type="button" onClick={() => onFocus(person.id)} className="btn-secondary px-2">
-                Centre here
+            {person.id !== focusId && (
+              <button type="button" onClick={() => onFocus(person.id)} className={TILE}>
+                <FocusIcon size={22} />
+                Focus
               </button>
-            ) : canEdit ? (
-              <Link href={`/people/${person.id}/edit`} className="btn-secondary px-2">
+            )}
+            <button type="button" onClick={onConnect} className={TILE}>
+              <PathIcon size={22} />
+              Related
+            </button>
+            {canEdit && (
+              <Link href={`/people/${person.id}/edit`} className={TILE}>
+                <EditIcon size={22} />
                 Edit
               </Link>
-            ) : null}
-            <button type="button" onClick={onConnect} className="btn-sun col-span-2 px-2">
-              <PathIcon size={20} />
-              {meId && meId !== person.id ? "How are we related?" : "Find how they’re related to…"}
-            </button>
+            )}
           </div>
 
+          {groups.map(([label, ids]) =>
+            ids.length ? (
+              <section key={label} className="mt-5">
+                <h3 className="mb-1 text-[15px] font-medium text-muted">{label}</h3>
+                <ul className="flex flex-col">
+                  {ids.map((id) => {
+                    const p = byId.get(id);
+                    if (!p) return null;
+                    return (
+                      <li key={id}>
+                        <button
+                          type="button"
+                          onClick={() => onSelect(id)}
+                          className="press -mx-2 flex w-[calc(100%+16px)] cursor-pointer items-center gap-3 rounded-2xl px-2 py-1.5 text-left hover:bg-ink/6"
+                        >
+                          <Avatar name={p.name} photoUrl={p.photoUrl} size={38} />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-base font-medium">{p.name}</span>
+                            {p.label && <span className="block text-[13px] text-muted">{p.label}</span>}
+                          </span>
+                          <ChevronIcon size={16} className="shrink-0 text-muted" />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ) : null,
+          )}
+
           {canEdit && (
-            <div className="mt-5">
-              <h3 className="mb-2 text-[15px] font-extrabold">Add a relative</h3>
-              <div className="grid grid-cols-4 gap-1.5">
+            <section className="mt-5">
+              <h3 className="mb-2 text-[15px] font-medium text-muted">Add a relative</h3>
+              <div className="grid grid-cols-2 gap-2">
                 {["parent", "partner", "child", "sibling"].map((r) => (
                   <Link
                     key={r}
                     href={`/people/new?relation=${r}&of=${person.id}`}
-                    className="flex flex-col items-center rounded-2xl bg-accent-soft py-2 text-[13px] font-extrabold text-accent-strong transition-transform duration-200 ease-spring hover:-translate-y-1 hover:bg-accent-tint"
+                    className="press flex h-11 items-center justify-center rounded-full bg-ink/6 text-[15px] font-medium hover:bg-ink/10"
                   >
-                    <svg viewBox="0 0 24 28" width="22" aria-hidden="true">
-                      <path
-                        d="M12 1C18 1 22 10 22 17C22 24 18 27 12 27S2 24 2 17C2 10 6 1 12 1Z"
-                        fill="#fff"
-                        stroke="var(--color-accent)"
-                        strokeWidth="2"
-                      />
-                      <path d="M12 12v9M7.5 16.5h9" stroke="var(--color-accent)" strokeWidth="2.6" strokeLinecap="round" />
-                    </svg>
                     {capital(r)}
                   </Link>
                 ))}
               </div>
-            </div>
-          )}
-
-          {groups.some(([, ids]) => ids.length) && (
-            <dl className="mt-5 flex flex-col gap-3">
-              {groups.map(([label, ids]) =>
-                ids.length ? (
-                  <div key={label}>
-                    <dt className="mb-0.5 text-[15px] font-extrabold">{label}</dt>
-                    <dd className="flex flex-col">
-                      {ids.map((id) => {
-                        const p = byId.get(id);
-                        if (!p) return null;
-                        return (
-                          <button
-                            key={id}
-                            type="button"
-                            onClick={() => onSelect(id)}
-                            className="hop-on-hover -mx-2 flex cursor-pointer items-center gap-2.5 rounded-2xl px-2 py-1.5 text-left hover:bg-ground"
-                          >
-                            <span className="hop-target">
-                              <Avatar name={p.name} photoUrl={p.photoUrl} size={36} living={p.isLiving} />
-                            </span>
-                            <span className="min-w-0 flex-1 truncate text-[15px] font-bold">{p.name}</span>
-                            <span className="shrink-0 text-[13px] text-muted">{p.label}</span>
-                          </button>
-                        );
-                      })}
-                    </dd>
-                  </div>
-                ) : null,
-              )}
-            </dl>
+            </section>
           )}
         </div>
       </div>
