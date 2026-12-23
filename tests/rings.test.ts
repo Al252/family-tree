@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ease, ringPoint, ringRadii } from "@/lib/rings";
+import { ease } from "@/lib/backdrop";
+import { ringPoint, ringRadii } from "@/lib/patterns";
 
 describe("rings", () => {
   it("only ever grow outwards, and never touch the next one", () => {

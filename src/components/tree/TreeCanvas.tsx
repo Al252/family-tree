@@ -1,16 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CloseIcon, FitIcon, MinusIcon, PathIcon, PlusIcon, TimeIcon } from "@/components/icons";
+import { CloseIcon, FitIcon, MinusIcon, PaletteIcon, PathIcon, PlusIcon, TimeIcon } from "@/components/icons";
 import { Segmented } from "@/components/Segmented";
 import { GO_TO } from "@/components/Spotlight";
 import { Camera, type View } from "@/lib/camera";
 import { kinPath } from "@/lib/kinship";
 import { lifetimes } from "@/lib/lifetimes";
-import { Rings } from "@/lib/rings";
+import { Backdrop } from "@/lib/backdrop";
+import { useLook } from "@/lib/look-store";
 import { CARD_H, CARD_W, FamilyGraph, layoutTree, tracePath, type TreeFamily, type TreePerson, type TreeView } from "@/lib/tree-layout";
 import { PersonPanel } from "./PersonPanel";
 import { RelatedCard } from "./RelatedCard";
+import { LookPicker } from "@/components/LookPicker";
 import { TimeBar } from "./TimeBar";
 import { TreeWorld, type Trace } from "./TreeWorld";
 
@@ -83,6 +85,8 @@ export function TreeCanvas({
   // "How are we related?": from one person, to another once picked.
   const [link, setLink] = useState<{ from: string; to: string | null } | null>(null);
   const [year, setYear] = useState<number | null>(null);
+  const [styling, setStyling] = useState(false);
+  const pattern = useLook()?.look.pattern;
 
   const layout = useMemo(
     () => layoutTree(graph, focus, { view, generationsUp: depth, generationsDown: depth }),
@@ -118,9 +122,9 @@ export function TreeCanvas({
   const viewport = useRef<HTMLDivElement>(null);
   const world = useRef<HTMLDivElement>(null);
   const camera = useRef<Camera | null>(null);
-  const backdrop = useRef<HTMLCanvasElement>(null);
+  const paper = useRef<HTMLCanvasElement>(null);
   const lamp = useRef<HTMLDivElement>(null);
-  const rings = useRef<Rings | null>(null);
+  const backdrop = useRef<Backdrop | null>(null);
   const [windowKey, setWindowKey] = useState<string | null>(null);
   const big = layout.nodes.length > 80;
   const isBig = useRef(big);
@@ -129,8 +133,8 @@ export function TreeCanvas({
     const el = viewport.current!;
     let frame = 0;
     let last = 0;
-    const behind = new Rings(backdrop.current!, lamp.current!);
-    rings.current = behind;
+    const behind = new Backdrop(paper.current!, lamp.current!);
+    backdrop.current = behind;
     const draw = (v: View) => {
       const { x, y, k } = v;
       behind.follow(v, el.clientWidth, el.clientHeight);
@@ -229,7 +233,7 @@ export function TreeCanvas({
     if (!cam || !layout.width) return;
     isBig.current = big;
     cam.setWorld(layout.width, layout.height);
-    rings.current?.setWorld(layout.width, layout.height);
+    backdrop.current?.setWorld(layout.width, layout.height);
     const first = !started.current;
     started.current = true;
     const place = () => {
@@ -398,6 +402,7 @@ export function TreeCanvas({
     setSelected(null);
     setLink(null);
     setYear(null);
+    setStyling(false);
   };
   const connect = (from: string, to: string | null) => {
     setSelected(null);
@@ -456,7 +461,10 @@ export function TreeCanvas({
   const firstYear = useMemo(() => Math.min(...[...lives.values()].map((l) => l.born ?? Infinity)), [lives]);
   const hasTime = Number.isFinite(firstYear) && firstYear < thisYear;
   useEffect(() => {
-    rings.current?.grow(year === null || !hasTime ? 1 : Math.max(0, (year - firstYear) / (thisYear - firstYear)));
+    if (pattern) backdrop.current?.use(pattern);
+  }, [pattern]);
+  useEffect(() => {
+    backdrop.current?.grow(year === null || !hasTime ? 1 : Math.max(0, (year - firstYear) / (thisYear - firstYear)));
   }, [year, hasTime, firstYear, thisYear]);
   const n = view === "everyone" ? people.length : layout.nodes.length;
   const newcomer = arrived ? byId.get(arrived) : undefined;
@@ -480,7 +488,7 @@ export function TreeCanvas({
       className="fixed inset-0 cursor-grab touch-none overflow-clip outline-none select-none active:cursor-grabbing"
     >
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-clip">
-        <canvas ref={backdrop} className="absolute max-w-none will-change-transform" />
+        <canvas ref={paper} className="absolute max-w-none will-change-transform" />
         <div ref={lamp} className="lamp will-change-transform" />
       </div>
       <div
@@ -516,7 +524,7 @@ export function TreeCanvas({
         </div>
       </div>
 
-      {!link && !timeOn && (
+      {!link && !timeOn && !(styling && !person) && (
         <div
           data-no-pan
           className={`rise absolute inset-x-0 bottom-[max(92px,calc(80px+env(safe-area-inset-bottom)))] flex justify-center transition-[right] duration-500 ease-out md:bottom-6 ${person ? "max-lg:hidden lg:right-[384px]" : ""}`}
@@ -582,11 +590,23 @@ export function TreeCanvas({
             <button type="button" aria-label="Show the whole tree" title="Show the whole tree" onClick={() => frame(whole, person ? "person" : "none")} className={tool}>
               <FitIcon size={19} />
             </button>
+            <button
+              type="button"
+              aria-label="Change the background"
+              title="Change the background"
+              onClick={() => {
+                setSelected(null);
+                setStyling(true);
+              }}
+              className={tool}
+            >
+              <PaletteIcon size={20} />
+            </button>
           </div>
         </div>
       )}
 
-      {!link && !timeOn && (
+      {!link && !timeOn && !(styling && !person) && (
         <div
           data-no-pan
           className={`glass absolute right-6 bottom-6 flex flex-col rounded-full p-1.5 transition-transform duration-500 ease-out max-md:hidden ${person ? "max-lg:hidden lg:-translate-x-[372px]" : ""}`}
@@ -610,6 +630,18 @@ export function TreeCanvas({
           onYear={setYear}
           onClose={() => setYear(null)}
         />
+      )}
+
+      {styling && !person && !link && !timeOn && (
+        <div
+          data-no-pan
+          role="group"
+          aria-label="Background"
+          className="rise glass absolute inset-x-3 bottom-[max(92px,calc(80px+env(safe-area-inset-bottom)))] mx-auto max-w-xl cursor-auto rounded-[28px] p-4 md:bottom-6 md:p-5"
+        >
+          <CloseButton label="Close" onClick={() => setStyling(false)} className="absolute top-3.5 right-3.5" />
+          <LookPicker />
+        </div>
       )}
 
       {link && (

@@ -8,6 +8,7 @@ import { changeRole, removeMember, revokeInvite } from "@/app/actions/members";
 import { PasswordForm, ProfileForm } from "@/components/account/AccountForms";
 import { InviteForm, ResetLinkButton, RoleSelect } from "@/components/account/MemberControls";
 import { Avatar } from "@/components/Avatar";
+import { LookPicker } from "@/components/LookPicker";
 import { ConfirmButton } from "@/components/people/ConfirmButton";
 import { db, schema } from "@/db";
 import { DeleteAccountForm, EmailNoticesForm, ResendButton, TestEmailButton } from "@/components/account/EmailForms";
@@ -57,6 +58,7 @@ export default function SettingsPage() {
         <Suspense fallback={<section className="card p-6 text-sm text-muted">Loading your account…</section>}>
           <AccountSettings />
         </Suspense>
+        <BackgroundSettings />
         <Suspense fallback={<Loading />}>
           <TreeSettings />
         </Suspense>
@@ -173,6 +175,15 @@ async function DeleteAccount() {
     <section className="card p-6">
       <h2 className="mb-1 title-2">Delete your account</h2>
       <DeleteAccountForm plan={plan} />
+    </section>
+  );
+}
+
+function BackgroundSettings() {
+  return (
+    <section id="background" className="card scroll-mt-20 p-6">
+      <h2 className="mb-4 title-2">Background</h2>
+      <LookPicker />
     </section>
   );
 }

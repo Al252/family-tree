@@ -77,3 +77,9 @@ export const CrownIcon = (p: P) => (
 export const BellIcon = (p: P) => (
   <svg {...base(p)}><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8" /><path d="M10.3 20a1.9 1.9 0 0 0 3.4 0" /></svg>
 );
+export const PaletteIcon = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.4 0 2-.9 2-1.9 0-1.3-1-1.6-1-2.7 0-.9.7-1.5 1.7-1.5h2.1c2.2 0 3.7-1.5 3.7-3.7 0-4-3.8-7.2-8.5-7.2Z" />
+    <path d="M7.7 12h.01M9.6 8.2h.01M14.2 7.7h.01" strokeWidth={2.6} />
+  </svg>
+);

@@ -1,47 +1,30 @@
 import type { View } from "./camera";
+import type { Pattern } from "./look";
+import { cut, paint, paperFrom, sheets, type Cut, type Paper } from "./patterns";
 
-/** How far the rings travel for each pixel the tree does. Less than 1 puts them further away. */
+/** How far the pattern travels for each pixel the tree does. Less than 1 puts them further away. */
 const DEPTH = 0.3;
 /** The furthest they ever travel, so that one drawing always covers the screen. */
 const REACH = 170;
 const SMALLEST = 0.9;
 
-/** Growth rings, like those inside a trunk: uneven spacing, and a shape that carries from each ring to the next. */
-export function ringRadii(count = 30): number[] {
-  const out: number[] = [];
-  let r = 70;
-  for (let i = 0; i < count; i++) {
-    out.push(r);
-    r += 52 + 20 * Math.sin(i * 1.7) * Math.cos(i * 0.6) + i * 1.2;
-  }
-  return out;
-}
-
-export function ringPoint(r: number, i: number, angle: number): [number, number] {
-  const wobble = 0.05 * Math.sin(2 * angle + 0.6) + 0.032 * Math.sin(3 * angle + 2.1 + i * 0.09) + 0.012 * Math.sin(5 * angle + i * 0.2);
-  const at = r * (1 + wobble);
-  return [Math.cos(angle) * at * 1.12, Math.sin(angle) * at * 0.94];
-}
-
 /** Moves in step at first, then less and less, and never further than `most`. */
 export const ease = (d: number, most: number) => most * Math.tanh(d / most);
 
 /**
- * The rings behind the tree, layered like cut paper. They are drawn once and then only moved, so following the camera
- * costs next to nothing; moving through time draws them again as they grow. A soft light trails the pointer.
+ * The pattern behind the tree, layered like cut paper. It is drawn once and then only moved, so following the camera
+ * costs next to nothing; moving through time draws it again as it grows. A soft light trails the pointer.
  */
-export class Rings {
+export class Backdrop {
   private ctx: CanvasRenderingContext2D;
-  private radii = ringRadii();
-  private paths: Path2D[];
+  private pattern: Pattern = "plain";
+  private cuts: Cut[] = [];
+  private paper: Paper | null = null;
   private width = 0;
   private height = 0;
   private middle = [0, 0];
   private light = { x: 0, y: 0, tx: 0, ty: 0 };
   private grown = { now: 1, to: 1 };
-  private fill = "";
-  private rim = "";
-  private shade = "";
   private frame = 0;
   private resting = 0;
   still = false;
@@ -51,12 +34,16 @@ export class Rings {
     private lamp: HTMLElement,
   ) {
     this.ctx = canvas.getContext("2d")!;
-    this.paths = this.radii.map((r, i) => {
-      const p = new Path2D();
-      for (let s = 0; s < 160; s++) p.lineTo(...ringPoint(r, i, (s / 160) * Math.PI * 2));
-      p.closePath();
-      return p;
-    });
+  }
+
+  /** A newly picked pattern grows out from the middle. */
+  use(pattern: Pattern) {
+    if (pattern === this.pattern) return;
+    this.pattern = pattern;
+    this.cuts = cut(sheets(pattern, this.width, this.height));
+    if (!this.still) this.grown.now = 0;
+    this.draw();
+    this.wake();
   }
 
   resize(width: number, height: number) {
@@ -75,14 +62,12 @@ export class Rings {
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.light = { x: width / 2, y: height * 0.4, tx: width / 2, ty: height * 0.4 };
     this.aim();
+    this.cuts = cut(sheets(this.pattern, this.width, this.height));
     this.recolour();
   }
 
   recolour() {
-    const css = getComputedStyle(this.canvas);
-    this.fill = css.getPropertyValue("--ring").trim();
-    this.rim = css.getPropertyValue("--ring-rim").trim();
-    this.shade = css.getPropertyValue("--ring-shade").trim();
+    this.paper = paperFrom(this.canvas);
     this.draw();
   }
 
@@ -154,32 +139,11 @@ export class Rings {
 
   private draw() {
     const { ctx, width: w, height: h } = this;
-    if (!w) return;
+    if (!w || !this.paper) return;
     ctx.clearRect(0, 0, w, h);
     ctx.save();
-    ctx.translate(w / 2, h * 0.48);
-    ctx.fillStyle = this.fill;
-    ctx.strokeStyle = this.rim;
-    ctx.lineWidth = 1.25;
-    const growing = this.grown.now < 1;
-    // Measured to the nearest edge, so that the newest ring stays in sight.
-    const edge = 90 + this.grown.now * (Math.min(w, h * 1.3) / 2 - 90);
-    for (let i = this.paths.length - 1; i >= 0; i--) {
-      const r = this.radii[i];
-      const there = growing ? Math.min(1, Math.max(0, (edge - r) / 40)) : 1;
-      if (there === 0 || r * 0.85 > Math.hypot(w, h) / 2) continue;
-      ctx.globalAlpha = there;
-      ctx.save();
-      ctx.translate(0, 7);
-      ctx.strokeStyle = this.shade;
-      for (const wide of [5, 13, 24]) {
-        ctx.lineWidth = wide;
-        ctx.stroke(this.paths[i]);
-      }
-      ctx.restore();
-      ctx.fill(this.paths[i]);
-      ctx.stroke(this.paths[i]);
-    }
+    ctx.translate(w / 2, h / 2);
+    paint(ctx, this.cuts, this.paper, this.grown.now);
     ctx.restore();
   }
 }

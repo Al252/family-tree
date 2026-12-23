@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { hasRole, mustConfirmEmail, requirePageAccount } from "@/server/auth";
-import { Ambient } from "@/components/Ambient";
+import { OwnAmbient } from "@/components/Ambient";
 import { Avatar } from "@/components/Avatar";
 import { BellIcon, PlusIcon } from "@/components/icons";
+import { savedLook } from "@/server/look";
 import { Logo, LogoMark } from "@/components/Logo";
 import { unreadCount } from "@/server/governance";
 import { NavLinks } from "@/components/NavLinks";
@@ -12,7 +13,9 @@ import { Spotlight } from "@/components/Spotlight";
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-col">
-      <Ambient fixed />
+      <Suspense fallback={null}>
+        <Backdrop />
+      </Suspense>
       <header
         style={{ viewTransitionName: "site-bar" }}
         className="sticky top-0 z-20 flex h-16 items-center gap-2 bg-ground/62 px-3 backdrop-blur-md backdrop-saturate-150 md:gap-4 md:px-5"
@@ -43,6 +46,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       </div>
     </div>
   );
+}
+
+async function Backdrop() {
+  const me = await requirePageAccount();
+  return <OwnAmbient userId={me.id} saved={await savedLook(me.id)} />;
 }
 
 /** Members can keep using their tree, but get no notices by email until they confirm. */
