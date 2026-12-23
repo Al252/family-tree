@@ -13,7 +13,6 @@ import { deletionPlan } from "@/server/account-deletion";
 import { pendingEmailChange } from "@/server/account-links";
 import { emailEnabled, emailSettings } from "@/server/email";
 import { ROLE_HINTS, ROLE_LABELS, currentUser, hasRole, mustConfirmEmail, requirePageAccount } from "@/server/auth";
-import { UnclaimedTree } from "@/components/family/UnclaimedTree";
 import { FamilyForm } from "@/components/family/FamilyForm";
 import { familyHeads } from "@/server/governance";
 import { familyAccounts, isSiteOwner } from "@/server/members";
@@ -33,7 +32,7 @@ async function TreeSettings() {
     <section className="card flex flex-col gap-4 p-6">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-lg font-semibold">Family</h2>
-        <span className="text-sm text-muted">{n} people</span>
+        <span className="text-sm text-muted">{n} {n === 1 ? "person" : "people"}</span>
       </div>
       <FamilyForm name={tree.name} surname={tree.surname ?? ""} origin={tree.origin ?? ""} canEdit={canEdit} />
       <p className="text-xs text-muted">
@@ -50,9 +49,6 @@ export default function SettingsPage() {
       <h1 className="font-display text-2xl font-semibold md:text-[28px]">Settings</h1>
       <Suspense fallback={<section className="card p-6 text-sm text-muted">Loading your account…</section>}>
         <AccountSettings />
-      </Suspense>
-      <Suspense fallback={null}>
-        <UnclaimedTree />
       </Suspense>
       <Suspense fallback={<p className="text-muted">Loading…</p>}>
         <TreeSettings />

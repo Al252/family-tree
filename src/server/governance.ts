@@ -16,8 +16,6 @@ import {
   applyLinkAccount,
   applyRemoveParentLink,
   applyRemovePartnerLink,
-  applySetChildRelation,
-  applySetFamilyType,
   applyUpdatePerson,
   type Fields,
 } from "@/server/mutations";
@@ -80,8 +78,6 @@ export type ChangeKind =
   | "deletePerson"
   | "removeParentLink"
   | "removePartnerLink"
-  | "setFamilyType"
-  | "setChildRelation"
   | "deleteMedia"
   | "linkAccount";
 
@@ -91,8 +87,6 @@ type Payloads = {
   deletePerson: { personId: string };
   removeParentLink: { familyId: string; childId: string };
   removePartnerLink: { familyId: string; personId: string };
-  setFamilyType: { familyId: string; type: "married" | "partners" | "divorced" | "unknown" };
-  setChildRelation: { familyId: string; childId: string; relation: "biological" | "adopted" | "step" | "foster" };
   deleteMedia: { mediaId: string };
   linkAccount: { userId: string; personId: string };
 };
@@ -113,12 +107,6 @@ export async function applyChange<K extends ChangeKind>(treeId: string, kind: K,
       break;
     case "removePartnerLink":
       await applyRemovePartnerLink(treeId, p.familyId, p.personId);
-      break;
-    case "setFamilyType":
-      await applySetFamilyType(p.familyId, p.type);
-      break;
-    case "setChildRelation":
-      await applySetChildRelation(p.familyId, p.childId, p.relation);
       break;
     case "deleteMedia":
       await applyDeleteMedia(p.mediaId);

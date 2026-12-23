@@ -7,7 +7,7 @@ const display = Space_Grotesk({ variable: "--font-display-face", subsets: ["lati
 
 export const metadata: Metadata = {
   title: { default: "Family Tree", template: "%s · Family Tree" },
-  description: "Our family's people, stories and photos.",
+  description: "A private family tree for your family’s people and photos.",
   manifest: "/manifest.webmanifest",
 };
 

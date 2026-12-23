@@ -9,8 +9,12 @@
 export const SESSION_COOKIE = "ft_session";
 export const MAX_AGE_DAYS = 30;
 
-function secret() {
-  return process.env.SESSION_SECRET || "dev-only-insecure-secret";
+/** Without a real secret anyone could forge a sign-in, so a live site refuses to run without one. */
+export function sessionSecret() {
+  const value = process.env.SESSION_SECRET;
+  if (value) return value;
+  if (process.env.NODE_ENV === "production") throw new Error("SESSION_SECRET is not set.");
+  return "dev-only-insecure-secret";
 }
 
 function toHex(buf: ArrayBuffer) {
@@ -20,7 +24,7 @@ function toHex(buf: ArrayBuffer) {
 async function hmac(message: string) {
   const key = await crypto.subtle.importKey(
     "raw",
-    new TextEncoder().encode(secret()),
+    new TextEncoder().encode(sessionSecret()),
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign"],
@@ -28,7 +32,7 @@ async function hmac(message: string) {
   return toHex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(message)));
 }
 
-export function safeEqual(a: string, b: string) {
+function safeEqual(a: string, b: string) {
   if (a.length !== b.length) return false;
   let diff = 0;
   for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
@@ -57,19 +61,4 @@ export async function verifySessionToken(token: string | undefined, now = Date.n
   if (!/^[0-9a-f-]{36}$/i.test(userId) || !Number.isInteger(version) || !Number.isFinite(expires) || expires < now) return null;
   if (!safeEqual(sig, await hmac(parts.slice(0, 4).join(".")))) return null;
   return { userId, version, expires };
-}
-
-/**
- * The old shared family password. Its only use now: claiming a family tree that has no members
- * (the tree that existed before accounts, if nobody had an account when accounts arrived).
- */
-export function familyPasswordSet() {
-  return !!process.env.APP_PASSWORD;
-}
-
-export async function checkFamilyPassword(input: string) {
-  const expected = process.env.APP_PASSWORD ?? "";
-  if (!expected) return false;
-  // Compare HMACs so the comparison takes the same time whatever the input.
-  return safeEqual(await hmac(`pw:${input}`), await hmac(`pw:${expected}`));
 }

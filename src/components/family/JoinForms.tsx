@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { claimOrphanedFamily, requestToJoin, startFamily } from "@/app/actions/join";
+import { requestToJoin, startFamily } from "@/app/actions/join";
 
 export function JoinRequestForm({ treeId, branches }: { treeId: string; branches: { id: string; label: string }[] }) {
   const [state, action, pending] = useActionState(requestToJoin.bind(null, treeId), {});
@@ -84,28 +84,6 @@ export function StartFamilyForm({ surname }: { surname: string }) {
           {pending ? "Starting…" : "Start a new family"}
         </button>
       </div>
-    </form>
-  );
-}
-
-export function ClaimFamilyForm() {
-  const [state, action, pending] = useActionState(claimOrphanedFamily, {});
-  return (
-    <form action={action} className="flex flex-col gap-3 sm:flex-row sm:items-end">
-      <div className="flex-1">
-        <label htmlFor="claim-password" className="label">
-          Family password
-        </label>
-        <input id="claim-password" name="password" type="password" autoComplete="off" required className="field" />
-      </div>
-      <button className="btn-primary" disabled={pending}>
-        {pending ? "Checking…" : "Claim as owner"}
-      </button>
-      {state.error && (
-        <p role="alert" className="text-sm text-danger sm:basis-full">
-          {state.error}
-        </p>
-      )}
     </form>
   );
 }

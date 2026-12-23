@@ -32,7 +32,6 @@ const MONTHS: Record<string, number> = {
   dec: 12, december: 12,
 };
 
-const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 function pad(n: number, w = 2) {
   return String(n).padStart(w, "0");
@@ -167,12 +166,6 @@ export function lifeSpanLabel(birth: string | null | undefined, death: string | 
   if (b) return isLiving ? `b. ${approx(birth)}${b}` : `${approx(birth)}${b} – ?`;
   if (d) return `d. ${approx(death)}${d}`;
   return "";
-}
-
-/** Format an ISO date as "12 Mar 1981" (used for GEDCOM export and display). */
-export function formatIsoAsGedcom(isoDate: string) {
-  const [y, m, d] = isoDate.split("-").map(Number);
-  return `${d} ${MONTH_SHORT[m - 1].toUpperCase()} ${y}`;
 }
 
 /**

@@ -13,7 +13,7 @@ const removeFiles = (...keys: (string | null)[]) => deleteStored(...keys).catch(
  * or store the same payload as a change request that a family head approves later.
  */
 
-const { people, events, families, familyChildren, media, mediaPeople, treeMembers } = schema;
+const { people, events, families, media, mediaPeople, treeMembers } = schema;
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /** A person form's fields as plain strings, so they can be saved as JSON and replayed. */
@@ -144,22 +144,6 @@ export async function applyRemovePartnerLink(treeId: string, familyId: string, p
     await unlinkPartner(tx, familyId, personId);
     await pruneFamilies(tx, treeId);
   });
-}
-
-export const FAMILY_TYPES = ["married", "partners", "divorced", "unknown"] as const;
-export const CHILD_RELATIONS = ["biological", "adopted", "step", "foster"] as const;
-
-export async function applySetFamilyType(familyId: string, type: (typeof FAMILY_TYPES)[number]) {
-  if (!FAMILY_TYPES.includes(type)) throw new Error("Unknown relationship type.");
-  await db.update(families).set({ type, updatedAt: new Date() }).where(eq(families.id, familyId));
-}
-
-export async function applySetChildRelation(familyId: string, childId: string, relation: (typeof CHILD_RELATIONS)[number]) {
-  if (!CHILD_RELATIONS.includes(relation)) throw new Error("Unknown relationship type.");
-  await db
-    .update(familyChildren)
-    .set({ relation })
-    .where(and(eq(familyChildren.familyId, familyId), eq(familyChildren.childId, childId)));
 }
 
 export async function applyDeleteMedia(mediaId: string) {

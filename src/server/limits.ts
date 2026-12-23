@@ -3,6 +3,7 @@ import { createHmac } from "node:crypto";
 import { headers } from "next/headers";
 import { eq, lt, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { sessionSecret } from "@/lib/session";
 
 const { rateLimits } = schema;
 
@@ -19,13 +20,12 @@ export const LIMITS = {
   passwordUser: { max: 10, minutes: 15 },
   joinUser: { max: 5, minutes: 24 * 60 },
   startUser: { max: 3, minutes: 24 * 60 },
-  claimUser: { max: 10, minutes: 60 },
   testEmailUser: { max: 5, minutes: 60 },
 } as const;
 
 /** Addresses and emails are stored only as keyed hashes. */
 function hashed(name: string, id: string) {
-  return `${name}:${createHmac("sha256", process.env.SESSION_SECRET || "dev-only-insecure-secret").update(id).digest("hex").slice(0, 32)}`;
+  return `${name}:${createHmac("sha256", sessionSecret()).update(id).digest("hex").slice(0, 32)}`;
 }
 
 /** Count one attempt. Returns false once there have been too many. */

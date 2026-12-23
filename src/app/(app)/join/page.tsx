@@ -2,14 +2,13 @@ import { Suspense } from "react";
 import { sql } from "drizzle-orm";
 import { cancelJoinRequest, deleteEmptyFamily, switchFamily } from "@/app/actions/join";
 import { JoinRequestForm, StartFamilyForm } from "@/components/family/JoinForms";
-import { UnclaimedTree } from "@/components/family/UnclaimedTree";
 import { ConfirmButton } from "@/components/people/ConfirmButton";
 import { RunButton } from "@/components/family/RunButton";
 import { db, schema } from "@/db";
 import { ConfirmEmailPanel } from "@/components/account/EmailForms";
 import { ROLE_LABELS, mustConfirmEmail, requirePageAccount } from "@/server/auth";
 import { familyHeads, loadBranchesFresh } from "@/server/governance";
-import { familyAccounts, myFamilies, orphanedTrees } from "@/server/members";
+import { familyAccounts, myFamilies } from "@/server/members";
 
 export const metadata = { title: "Your family" };
 
@@ -26,12 +25,13 @@ async function Content({ searchParams }: { searchParams: PageProps<"/join">["sea
   const activeIds = new Set(mine.filter((m) => m.status === "active").map((m) => m.tree.id));
   const pendingIds = new Set(mine.filter((m) => m.status === "pending").map((m) => m.tree.id));
 
-  // A tree nobody belongs to (the pre-accounts tree) can't take join requests: it is claimed with the family password instead.
-  const orphans = await orphanedTrees();
-  const orphanIds = new Set(orphans.map((t) => t.id));
-  // Outsiders see only a family's name, surname, origin and heads; never its tree.
+  // Outsiders see only a family's name, surname, origin and heads; never its tree. One with no members has nobody to answer a request.
   const matches = q && !mustConfirm
-    ? (await db.select().from(trees).where(sql`lower(${trees.surname}) = lower(${q})`).limit(20)).filter((t) => !activeIds.has(t.id) && !orphanIds.has(t.id))
+    ? (await db
+        .select()
+        .from(trees)
+        .where(sql`lower(${trees.surname}) = lower(${q}) and exists (select 1 from tree_members tm where tm.tree_id = ${trees.id} and tm.status = 'active')`)
+        .limit(20)).filter((t) => !activeIds.has(t.id))
     : [];
   const cards = await Promise.all(
     matches.map(async (t) => {
@@ -85,8 +85,6 @@ async function Content({ searchParams }: { searchParams: PageProps<"/join">["sea
           </ul>
         </section>
       )}
-
-      <UnclaimedTree />
 
       {mustConfirm ? (
         <ConfirmEmailPanel email={me.email} />
