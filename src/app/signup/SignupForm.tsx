@@ -34,6 +34,17 @@ export function SignupForm({ next, invite }: { next: string; invite: string | nu
         <label htmlFor="contact_ref">Leave this empty</label>
         <input id="contact_ref" name="contact_ref" tabIndex={-1} autoComplete="off" />
       </div>
+      <p className="text-xs text-muted">
+        By creating an account you agree to the{" "}
+        <a href="/terms" target="_blank" className="link">
+          terms
+        </a>
+        . The{" "}
+        <a href="/privacy" target="_blank" className="link">
+          privacy policy
+        </a>{" "}
+        says what we keep and who sees it.
+      </p>
       <FormMessage state={state} />
       <button className="btn-primary" disabled={pending}>
         {pending ? "Creating account…" : "Create account"}

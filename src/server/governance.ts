@@ -195,11 +195,13 @@ export async function decideChange(user: SessionUser, treeId: string, cr: Change
       return;
     }
   }
+  // Someone just deleted isn't named again, and has no page to open.
+  const deleted = approve && cr.kind === "deletePerson";
   await notify(
     treeId,
     [cr.requestedBy],
-    `${user.name} ${approve ? "approved" : "declined"} your request to ${cr.summary}.`,
-    cr.personId && approve ? `/people/${cr.personId}` : "/inbox",
+    `${user.name} ${approve ? "approved" : "declined"} your request to ${deleted ? "delete someone from the tree" : cr.summary}.`,
+    cr.personId && approve && !deleted ? `/people/${cr.personId}` : "/inbox",
   );
 }
 

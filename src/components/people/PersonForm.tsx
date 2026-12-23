@@ -170,6 +170,12 @@ export function PersonForm({ action, initial, submitLabel, hidden, existing, fam
           </label>
           <input type="hidden" name="living" value={deceased ? "no" : initial.living === "yes" ? "yes" : "auto"} />
 
+          {!deceased && (
+            <p className="-mt-3 text-xs text-muted">
+              For someone living, add only what they’d be happy for the family to see. For a child, ask a parent or guardian first.
+            </p>
+          )}
+
           {deceased && (
             <div className="grid gap-4 sm:grid-cols-2">
               <div>

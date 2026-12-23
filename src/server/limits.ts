@@ -18,6 +18,9 @@ export const LIMITS = {
   confirmUser: { max: 5, minutes: 60 },
   /** Checking your current password (changing it, or deleting the account). */
   passwordUser: { max: 10, minutes: 15 },
+  /** The public removal form: per place, and per address the confirmation goes to. */
+  privacyIp: { max: 10, minutes: 60 },
+  privacyEmail: { max: 3, minutes: 24 * 60 },
   joinUser: { max: 5, minutes: 24 * 60 },
   startUser: { max: 3, minutes: 24 * 60 },
   testEmailUser: { max: 5, minutes: 60 },

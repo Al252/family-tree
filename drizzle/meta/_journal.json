@@ -57,6 +57,13 @@
       "when": 1797942839805,
       "tag": "0007_pilot_email",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797989364681,
+      "tag": "0008_privacy_requests",
+      "breakpoints": true
     }
   ]
 }
