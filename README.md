@@ -13,11 +13,14 @@ Built with Next.js 16 (App Router, TypeScript), PostgreSQL with Drizzle ORM, and
 - **Search**: fuzzy name search (handles misspellings) using Postgres trigrams.
 - **GEDCOM**: import 5.5.1 / 7.0 files with a preview, warnings and duplicate matching; export the whole tree as GEDCOM 5.5.1; full JSON backup.
 - **Families**: anyone can sign up. After signing up, people see existing families with their surname (only the family name, place of origin and heads, never the tree) and ask to join one, optionally naming their branch; the family's heads (and that branch's head and second) approve. Or they start a new, separate family and become its owner. Each family's tree, photos and exports are visible only to its members. A person can belong to several families and switch between them.
-- **Accounts and roles**: each member has a role in each family: owner (manages access), editor or viewer. Owners invite people with one-time links, change or remove access, and make password reset links (there is no email service, so links are shared by hand; resets only for members of no other family). Every page, data route and server action checks membership and scopes data to the family.
+- **Accounts and roles**: each member has a role in each family: owner (manages access), editor or viewer. Owners invite people with one-time links, change or remove access, and make password reset links by hand for members who can’t reset by email (only for members of no other family). Every page, data route and server action checks membership and scopes data to the family.
 - **You on the tree**: each account can be linked to its person ("This is me"), or add themselves.
 - **Family heads**: a branch is an ancestor with their partners and descendants. Each branch has a head and an optional second (chosen by the head) who approve edits to anyone in it; heads of a bigger branch can also approve inside the smaller branches within it. Edits by others wait in the head's inbox. Owners, branch leaders, and people editing their own profile edit directly; people in no branch are edited directly as before. Adding photos applies directly; deleting one needs approval.
-- **Succession**: if the head and second can't be reached, the one other eligible member can put themselves forward, or with several, anyone can call a vote (7 days, or until everyone has voted). The result goes to the current head and second, who can accept or reject it; after 7 days without an answer it takes effect, and they then have 3 more days to revoke it and take back control. Deadlines are checked whenever someone uses the app.
-- **Inbox**: in-app notifications for approvals, decisions and changes of head (there is no email).
+- **Succession**: if the head and second can't be reached, the one other eligible member can put themselves forward, or with several, anyone can call a vote (7 days, or until everyone has voted). The result goes to the current head and second, who can accept or reject it; after 7 days without an answer it takes effect, and they then have 3 more days to revoke it and take back control. Deadlines are checked whenever someone uses the app, and once a day by `/api/daily`.
+- **Inbox and email**: notifications for approvals, decisions and changes of head, in the app and by email. Everyday emails are bundled (at most one an hour) and can be turned off; changes of head are always emailed at once, with reminders before each deadline.
+- **Email accounts**: new accounts confirm their address before they can search for, join or start a family; people reset their own password by email. Without email settings all of this is skipped and the site works as before.
+- **Deleting an account**: from Settings, with the password. Branches they head pass to the second; a family with no other member is deleted with its photos; the only owner of a shared family must name another first.
+- **Spam protection**: limits on sign-ins, sign-ups, password resets, emails and join requests, plus a hidden field that catches automated sign-ups.
 
 ## Run it locally
 
@@ -47,7 +50,7 @@ Open http://localhost:3000. Start with yourself, or go to **Import / export** an
 | `npm run build` / `npm start` | Production build and server |
 | `npm run db:migrate` | Apply database migrations |
 | `npm run db:generate` | Create a migration after changing `src/db/schema.ts` |
-| `npm test` | Unit tests (dates, GEDCOM round-trip, tree layout) |
+| `npm test` | Unit tests. Set `TEST_DATABASE_URL` to an empty, migrated database to also run the email, deadline and account deletion tests |
 | `npm run lint` / `npm run typecheck` | Lint and type checks |
 
 ## Deploying (Vercel + Supabase)
@@ -62,10 +65,15 @@ Open http://localhost:3000. Start with yourself, or go to **Import / export** an
    | `SUPABASE_SERVICE_ROLE_KEY` | the secret key, `sb_secret_…` (keep it private) |
    | `APP_PASSWORD` | optional: lets whoever knows it claim, as owner, a family tree that has no members (the tree from before accounts, if nobody had an account when accounts arrived) |
    | `SESSION_SECRET` | any long random string (changing it signs everyone out) |
+   | `SMTP_USER`, `SMTP_PASSWORD` | the account that sends email. For Gmail: the address, and an [app password](https://support.google.com/accounts/answer/185833) (needs 2-Step Verification) |
+   | `CRON_SECRET` | any long random string; lets Vercel start the daily run (reminders, unsent emails) |
+   | `SMTP_HOST`, `SMTP_PORT`, `EMAIL_FROM` | only for a provider other than Gmail, e.g. `smtp.resend.com`, `465`, `Family Tree <hello@your-domain>` |
+   | `APP_URL` | only if the site’s address isn’t the one Vercel gives it; used for links in emails |
 
 3. Deploy. The build runs the database migrations first (`npm run build` = migrate + `next build`), and the private photo bucket is created on the first upload.
 
 Notes:
+- Preview deployments don’t run migrations, in case they share the live database. If yours have their own, set `MIGRATE_PREVIEWS=1` for the Preview environment.
 - Vercel limits each request to 4.5 MB. Photos are shrunk in the browser before upload and GEDCOM files are gzipped, so normal use stays well under it; PDFs larger than about 4 MB are refused.
 - Supabase connections use TLS without verifying Supabase's own CA. Set `DATABASE_SSL=verify` to require verification.
 - Any other host works too: without the Supabase variables, photos go to `UPLOAD_DIR` on disk.

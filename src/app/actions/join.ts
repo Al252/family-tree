@@ -5,8 +5,10 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
 import type { UserRole } from "@/db/schema";
-import { requireAccount, requireUser } from "@/server/auth";
-import { joinApprovers, loadBranchesFresh, notify } from "@/server/governance";
+import { CONFIRM_FIRST, mustConfirmEmail, requireAccount, requireUser } from "@/server/auth";
+import { allow } from "@/server/limits";
+import { joinApprovers, loadBranchesFresh } from "@/server/governance";
+import { notify } from "@/server/notices";
 import { membership } from "@/server/members";
 import { checkFamilyPassword, familyPasswordSet } from "@/lib/session";
 
@@ -32,6 +34,7 @@ function splitName(name: string) {
 /** Ask to join a family. Goes to its heads (and the chosen branch's head and second) for approval. */
 export async function requestToJoin(treeId: string, _prev: JoinState, fd: FormData): Promise<JoinState> {
   const me = await requireAccount();
+  if (mustConfirmEmail(me)) return { error: CONFIRM_FIRST };
   const [tree] = await db.select().from(trees).where(eq(trees.id, treeId));
   if (!tree) return { error: "That family no longer exists." };
   const existing = await membership(treeId, me.id);
@@ -39,6 +42,7 @@ export async function requestToJoin(treeId: string, _prev: JoinState, fd: FormDa
   if (existing?.status === "pending") return { error: "You’ve already asked to join. The family’s heads have been told." };
   const message = str(fd, "message").slice(0, 500);
   if (!message) return { error: "Tell the family’s heads how you’re related, so they can recognise you." };
+  if (!(await allow("joinUser", me.id))) return { error: "You’ve asked to join several families today. Try again tomorrow." };
   let branchId: string | null = str(fd, "branchId") || null;
   if (branchId) {
     const { list } = await loadBranchesFresh(treeId);
@@ -46,7 +50,7 @@ export async function requestToJoin(treeId: string, _prev: JoinState, fd: FormDa
   }
   await db.insert(treeMembers).values({ treeId, userId: me.id, role: "editor", status: "pending", message, requestedBranchId: branchId });
   const approvers = await joinApprovers(treeId, branchId);
-  await notify(approvers, `${me.name} asked to join ${tree.name}: “${message}”`, "/inbox");
+  await notify(treeId, approvers, `${me.name} asked to join ${tree.name}. Read their message and decide in your inbox.`, "/inbox");
   revalidatePath("/join");
   return { ok: "Request sent. You’ll be able to see the tree once a family head approves it." };
 }
@@ -63,6 +67,8 @@ export async function startFamily(_prev: JoinState, fd: FormData): Promise<JoinS
   const surname = str(fd, "surname").slice(0, 60);
   const origin = str(fd, "origin").slice(0, 120) || null;
   if (!surname) return { error: "Enter the family surname." };
+  if (mustConfirmEmail(me)) return { error: CONFIRM_FIRST };
+  if (!(await allow("startUser", me.id))) return { error: "You’ve started several families today. Try again tomorrow." };
   const { givenName } = splitName(me.name);
   const treeId = await db.transaction(async (tx) => {
     const [tree] = await tx.insert(trees).values({ name: `${surname} family`, surname, origin }).returning();
@@ -94,7 +100,7 @@ export async function decideJoin(userId: string, approve: boolean, fd?: FormData
   const [tree] = await db.select({ name: trees.name }).from(trees).where(eq(trees.id, me.treeId));
   if (!approve) {
     await db.delete(treeMembers).where(and(eq(treeMembers.treeId, me.treeId), eq(treeMembers.userId, userId), eq(treeMembers.status, "pending")));
-    await notify([userId], `${me.name} declined your request to join ${tree?.name ?? "the family"}.`, "/join");
+    await notify(null, [userId], `${me.name} declined your request to join ${tree?.name ?? "the family"}.`, "/join");
     revalidatePath("/", "layout");
     return {};
   }
@@ -117,6 +123,7 @@ export async function decideJoin(userId: string, approve: boolean, fd?: FormData
     .set({ currentTreeId: me.treeId })
     .where(and(eq(users.id, userId), sql`(${users.currentTreeId} is null or not exists (select 1 from tree_members tm where tm.user_id = ${users.id} and tm.tree_id = ${users.currentTreeId} and tm.status = 'active'))`));
   await notify(
+    me.treeId,
     [userId],
     `${me.name} approved your request to join ${tree?.name ?? "the family"}.${personId ? "" : " Find yourself on the tree, or add yourself."}`,
     personId ? "/tree" : "/me",
@@ -133,6 +140,7 @@ export async function decideJoin(userId: string, approve: boolean, fd?: FormData
 export async function claimOrphanedFamily(_prev: JoinState, fd: FormData): Promise<JoinState> {
   const me = await requireAccount();
   if (!familyPasswordSet()) return { error: "Claiming isn’t switched on for this site." };
+  if (!(await allow("claimUser", me.id))) return { error: "Too many tries. Wait an hour and try again." };
   if (!(await checkFamilyPassword(String(fd.get("password") ?? "")))) return { error: "That family password is not right." };
   const treeId = await db.transaction(async (tx) => {
     // One claim at a time, so two people can't both claim the same tree.

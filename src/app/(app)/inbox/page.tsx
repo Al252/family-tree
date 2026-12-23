@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { Suspense } from "react";
 import { readAll } from "@/app/actions/family";
 import { ChangeList } from "@/components/family/ChangeList";
@@ -86,9 +85,10 @@ async function Content() {
                 <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${n.readAt ? "bg-transparent" : "bg-accent"}`} aria-label={n.readAt ? undefined : "Unread"} />
                 <div className="min-w-0 flex-1">
                   {n.href ? (
-                    <Link href={n.href} className="hover:underline">
+                    // Not a Link: this marks the notice read and may switch family, so it must never be prefetched.
+                    <a href={`/notice/${n.id}`} className="hover:underline">
                       {n.text}
-                    </Link>
+                    </a>
                   ) : (
                     n.text
                   )}

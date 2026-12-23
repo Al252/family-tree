@@ -40,7 +40,9 @@ const disk: Backend = {
   },
   get: (key) => readFile(diskPath(key)),
   async remove(keys) {
-    await Promise.all(keys.map((k) => unlink(diskPath(k)).catch(() => undefined)));
+    await Promise.all(keys.map((k) => unlink(diskPath(k)).catch((e: NodeJS.ErrnoException) => {
+      if (e.code !== "ENOENT") throw e; // already gone is fine
+    })));
   },
 };
 
@@ -86,11 +88,12 @@ export function supabaseBackend(url: string, serviceKey: string, bucket: string,
     },
     async remove(keys) {
       if (!keys.length) return;
-      await fetchImpl(`${base}/object/${encodeURIComponent(bucket)}`, {
+      const res = await fetchImpl(`${base}/object/${encodeURIComponent(bucket)}`, {
         method: "DELETE",
         headers: { ...headers, "Content-Type": "application/json" },
         body: JSON.stringify({ prefixes: keys }),
       });
+      if (!res.ok) throw new Error(`Deleting from storage failed (${res.status}): ${(await res.text()).slice(0, 200)}`);
     },
   };
 }

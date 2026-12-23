@@ -5,7 +5,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
 import { requireAccount, requireUser } from "@/server/auth";
-import { canApproveIn, decideChange, eligibleMembers, gateChange, leadersOf, loadBranches, markAllRead, notify } from "@/server/governance";
+import { canApproveIn, decideChange, eligibleMembers, gateChange, leadersOf, loadBranches, markAllRead } from "@/server/governance";
+import { notify } from "@/server/notices";
 import { cancelSuccession, castVote, claimHeadship, respondToSuccession, revokeSuccession, startElection } from "@/server/succession";
 import { branchMembers } from "@/lib/branches";
 import { membership } from "@/server/members";
@@ -80,7 +81,7 @@ export async function createBranch(_prev: FamilyState, fd: FormData): Promise<Fa
   }
   const [b] = await db.insert(branches).values({ treeId: tree.id, rootPersonId, headUserId }).returning();
   if (headUserId) {
-    await notify([headUserId], `${user.name} made you head of the ${graph.people.get(rootPersonId)?.name} branch.`, `/family/${b.id}`);
+    await notify(tree.id, [headUserId], `${user.name} made you head of the ${graph.people.get(rootPersonId)?.name} branch.`, `/family/${b.id}`);
   }
   done();
   redirect(`/family/${b.id}`);
@@ -120,11 +121,11 @@ async function setLeaderInner(branchId: string, role: "head" | "second", fd: For
       .update(branches)
       .set({ headUserId: userId, secondUserId: b.secondUserId === userId ? null : b.secondUserId, updatedAt: new Date() })
       .where(eq(branches.id, b.id));
-    if (userId) await notify([userId], `${user.name} made you head of the ${name} branch.`, `/family/${b.id}`);
+    if (userId) await notify(tree.id, [userId], `${user.name} made you head of the ${name} branch.`, `/family/${b.id}`);
   } else {
     if (userId && userId === b.headUserId) throw new Error("The head can’t also be the second.");
     await db.update(branches).set({ secondUserId: userId, updatedAt: new Date() }).where(eq(branches.id, b.id));
-    if (userId) await notify([userId], `${user.name} made you second for the ${name} branch. You can approve edits there too.`, `/family/${b.id}`);
+    if (userId) await notify(tree.id, [userId], `${user.name} made you second for the ${name} branch. You can approve edits there too.`, `/family/${b.id}`);
   }
   done();
 }
@@ -132,13 +133,13 @@ async function setLeaderInner(branchId: string, role: "head" | "second", fd: For
 /** The head steps down; their second (if any) takes over. */
 export async function stepDown(branchId: string) {
   const user = await requireUser();
-  const { b, name } = await branchOrThrow(branchId);
+  const { tree, b, name } = await branchOrThrow(branchId);
   if (b.headUserId === user.id) {
     await db.update(branches).set({ headUserId: b.secondUserId, secondUserId: null, updatedAt: new Date() }).where(eq(branches.id, b.id));
-    if (b.secondUserId) await notify([b.secondUserId], `${user.name} stepped down, so you are now head of the ${name} branch.`, `/family/${b.id}`);
+    if (b.secondUserId) await notify(tree.id, [b.secondUserId], `${user.name} stepped down, so you are now head of the ${name} branch.`, `/family/${b.id}`);
   } else if (b.secondUserId === user.id) {
     await db.update(branches).set({ secondUserId: null, updatedAt: new Date() }).where(eq(branches.id, b.id));
-    await notify([b.headUserId], `${user.name} stepped down as second of the ${name} branch.`, `/family/${b.id}`);
+    await notify(tree.id, [b.headUserId], `${user.name} stepped down as second of the ${name} branch.`, `/family/${b.id}`);
   }
   done();
 }

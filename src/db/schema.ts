@@ -170,7 +170,7 @@ export type EventRow = typeof events.$inferSelect;
 export type Media = typeof media.$inferSelect;
 
 export const userRoleEnum = pgEnum("user_role", ["owner", "editor", "viewer"]);
-export const accountTokenKindEnum = pgEnum("account_token_kind", ["invite", "reset"]);
+export const accountTokenKindEnum = pgEnum("account_token_kind", ["invite", "reset", "confirm"]);
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -178,6 +178,12 @@ export const users = pgTable("users", {
   email: text("email").notNull().unique(),
   name: text("name").notNull(),
   passwordHash: text("password_hash").notNull(),
+  /** When they proved the address is theirs. Null: not yet, so no notices are emailed to it. */
+  emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
+  /** Everyday notices by email. Account security and change-of-head deadlines are always sent. */
+  emailNotices: boolean("email_notices").notNull().default(true),
+  /** Everyday notices are bundled: at most one email an hour. */
+  lastNoticeEmailAt: timestamp("last_notice_email_at", { withTimezone: true }),
   /** The family this person is looking at (they can belong to several). */
   currentTreeId: uuid("current_tree_id").references((): AnyPgColumn => trees.id, { onDelete: "set null" }),
   /** Bumped to sign the user out everywhere (password change, removal of access). */
@@ -214,7 +220,7 @@ export const treeMembers = pgTable(
   (t) => [primaryKey({ columns: [t.treeId, t.userId] }), index("tree_members_user_idx").on(t.userId)],
 );
 
-/** One-time links: invitations to join, and password resets made by the owner. Only a hash of the token is kept. */
+/** One-time links: invitations to join, password resets and email confirmations. Only a hash of the token is kept. */
 export const accountTokens = pgTable(
   "account_tokens",
   {
@@ -224,7 +230,9 @@ export const accountTokens = pgTable(
     /** Role given to whoever accepts an invite, and the family they join. */
     role: userRoleEnum("role"),
     treeId: uuid("tree_id").references(() => trees.id, { onDelete: "cascade" }),
-    /** For resets: whose password. */
+    /** For links sent by email: the address it went to, so using it proves the address. Null for links shared by hand. */
+    email: text("email"),
+    /** For resets and confirmations: whose account. */
     userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
     note: text("note"),
     createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
@@ -313,6 +321,8 @@ export const successions = pgTable(
     previousHeadUserId: uuid("previous_head_user_id").references(() => users.id, { onDelete: "set null" }),
     previousSecondUserId: uuid("previous_second_user_id").references(() => users.id, { onDelete: "set null" }),
     revocableUntil: timestamp("revocable_until", { withTimezone: true }),
+    /** The last deadline reminder sent, so each goes out once. */
+    reminded: text("reminded"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("succession_branch_idx").on(t.branchId, t.status)],
@@ -335,7 +345,7 @@ export const successionVotes = pgTable(
   (t) => [primaryKey({ columns: [t.successionId, t.voterUserId] })],
 );
 
-/** In-app notifications (there is no email service). */
+/** In-app notifications, also sent by email when email is set up. */
 export const notifications = pgTable(
   "notifications",
   {
@@ -343,13 +353,32 @@ export const notifications = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    /** The family it is about, so opening it can switch to that family first. */
+    treeId: uuid("tree_id").references(() => trees.id, { onDelete: "cascade" }),
     text: text("text").notNull(),
     href: text("href"),
+    /** Sent by email even if everyday notices are off, and without waiting to be bundled. */
+    important: boolean("important").notNull().default(false),
+    emailPending: boolean("email_pending").notNull().default(false),
+    emailAttempts: integer("email_attempts").notNull().default(0),
     readAt: timestamp("read_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("notifications_user_idx").on(t.userId, t.readAt)],
 );
+
+/** Counters for limiting repeated attempts (sign-ins, sign-ups, emails). Keys are hashed. */
+export const rateLimits = pgTable("rate_limits", {
+  key: text("key").primaryKey(),
+  count: integer("count").notNull(),
+  resetAt: timestamp("reset_at", { withTimezone: true }).notNull(),
+});
+
+/** Stored files whose records are gone. Kept until storage confirms the delete, so a failed one is retried. */
+export const filesToDelete = pgTable("files_to_delete", {
+  storageKey: text("storage_key").primaryKey(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 export type Branch = typeof branches.$inferSelect;
 export type ChangeRequest = typeof changeRequests.$inferSelect;

@@ -29,6 +29,11 @@ export function SignupForm({ next, invite }: { next: string; invite: string | nu
         <input id="password" name="password" type="password" autoComplete="new-password" minLength={8} required className="field" />
         <p className="mt-1 text-xs text-muted">At least 8 characters.</p>
       </div>
+      {/* Left empty by people, who never see it. */}
+      <div aria-hidden="true" className="absolute -left-[9999px]">
+        <label htmlFor="contact_ref">Leave this empty</label>
+        <input id="contact_ref" name="contact_ref" tabIndex={-1} autoComplete="off" />
+      </div>
       <FormMessage state={state} />
       <button className="btn-primary" disabled={pending}>
         {pending ? "Creating account…" : "Create account"}

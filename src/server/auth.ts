@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { and, asc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { User, UserRole } from "@/db/schema";
+import { emailEnabled } from "@/server/email";
 import { SESSION_COOKIE, createSessionToken, verifySessionToken } from "@/lib/session";
 
 const RANK: Record<UserRole, number> = { viewer: 0, editor: 1, owner: 2 };
@@ -34,7 +35,15 @@ export type SessionUser = Pick<User, "id" | "email" | "name" | "sessionVersion">
   treeId: string | null;
   role: UserRole | null;
   personId: string | null;
+  emailVerified: boolean;
 };
+
+/** New accounts confirm their email before looking for families, asking to join or starting one (if email is set up). */
+export function mustConfirmEmail(user: Pick<SessionUser, "emailVerified">) {
+  return emailEnabled() && !user.emailVerified;
+}
+
+export const CONFIRM_FIRST = "Confirm your email address first. Check your inbox for the link.";
 
 /** The signed-in user, or null. Checked against the database once per request. */
 export const currentUser = cache(async (): Promise<SessionUser | null> => {
@@ -50,6 +59,7 @@ export const currentUser = cache(async (): Promise<SessionUser | null> => {
       email: users.email,
       name: users.name,
       sessionVersion: users.sessionVersion,
+      emailVerifiedAt: users.emailVerifiedAt,
       currentTreeId: users.currentTreeId,
       memberTree: treeMembers.treeId,
       role: treeMembers.role,
@@ -73,7 +83,7 @@ export const currentUser = cache(async (): Promise<SessionUser | null> => {
       await db.update(users).set({ currentTreeId: other.treeId }).where(eq(users.id, row.id));
     }
   }
-  return { id: row.id, email: row.email, name: row.name, sessionVersion: row.sessionVersion, treeId: memberTree ?? null, role: role ?? null, personId: personId ?? null };
+  return { id: row.id, email: row.email, name: row.name, sessionVersion: row.sessionVersion, treeId: memberTree ?? null, role: role ?? null, personId: personId ?? null, emailVerified: !!row.emailVerifiedAt };
 });
 
 /**

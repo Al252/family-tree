@@ -1,10 +1,12 @@
 import "server-only";
-import { and, desc, eq, gt, inArray, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { Succession } from "@/db/schema";
+import { deadlineLabel, dueReminder } from "@/lib/reminders";
 import { successionMode, tallyVotes } from "@/lib/branches";
 import type { SessionUser } from "@/server/auth";
-import { eligibleMembers, leadersOf, loadBranchesFresh, notify, type BranchWithMembers } from "@/server/governance";
+import { eligibleMembers, leadersOf, loadBranchesFresh, type BranchWithMembers } from "@/server/governance";
+import { notify } from "@/server/notices";
 
 /**
  * Changing a family head when the head and second can't be reached.
@@ -23,6 +25,8 @@ export const WINDOW_DAYS = 7;
 /** After a change takes effect because nobody answered, the previous head and second can still take it back. */
 export const REVOKE_DAYS = 3;
 const { branches, successions, successionVotes, users } = schema;
+/** A change of head has deadlines, so these are always emailed straight away. */
+const notifyImportant = (treeId: string, ids: (string | null | undefined)[], text: string, href: string) => notify(treeId, ids, text, href, { important: true });
 const later = (days: number) => new Date(Date.now() + days * 24 * 60 * 60 * 1000);
 
 export async function successionPool(treeId: string, branch: BranchWithMembers) {
@@ -62,7 +66,8 @@ async function awaitHeads(treeId: string, b: BranchWithMembers, s: Pick<Successi
     .set({ status: "awaiting_heads", candidateUserId: candidateId, objectionEndsAt: later(WINDOW_DAYS) })
     .where(eq(successions.id, s.id));
   const [cand] = await db.select({ name: users.name }).from(users).where(eq(users.id, candidateId));
-  await notify(
+  await notifyImportant(
+    treeId,
     leaders,
     `${cand?.name ?? "Someone"} is set to become head of the ${await branchName(treeId, b)} branch. Accept or reject within ${WINDOW_DAYS} days, or it takes effect.`,
     `/family/${b.id}`,
@@ -100,9 +105,10 @@ async function complete(
     .where(eq(branches.id, b.id));
   const [cand] = await db.select({ name: users.name }).from(users).where(eq(users.id, newHead));
   const everyone = [...(await eligibleMembers(treeId, b)).map((u) => u.id), ...leadersOf(b)];
-  await notify(everyone, `${cand?.name ?? "Someone"} is now head of the ${await branchName(treeId, b)} branch.`, `/family/${b.id}`);
+  await notifyImportant(treeId, everyone, `${cand?.name ?? "Someone"} is now head of the ${await branchName(treeId, b)} branch.`, `/family/${b.id}`);
   if (revocable) {
-    await notify(
+    await notifyImportant(
+    treeId,
       leadersOf(b),
       `Nobody answered in ${WINDOW_DAYS} days, so ${cand?.name ?? "someone"} took over the ${await branchName(treeId, b)} branch. You have ${REVOKE_DAYS} days to revoke it and take back control.`,
       `/family/${b.id}`,
@@ -143,7 +149,7 @@ export async function revokeSuccession(user: SessionUser, treeId: string, succes
     .set({ headUserId: s.previousHeadUserId, secondUserId: s.previousSecondUserId, updatedAt: new Date() })
     .where(eq(branches.id, b.id));
   const everyone = [...(await eligibleMembers(treeId, b)).map((u) => u.id), ...leadersOf(b), s.previousHeadUserId, s.previousSecondUserId];
-  await notify(everyone, `${user.name} revoked the change of head for the ${await branchName(treeId, b)} branch, so the previous leaders are back.`, `/family/${b.id}`);
+  await notifyImportant(treeId, everyone, `${user.name} revoked the change of head for the ${await branchName(treeId, b)} branch, so the previous leaders are back.`, `/family/${b.id}`);
 }
 
 export async function claimHeadship(user: SessionUser, treeId: string, branchId: string) {
@@ -163,12 +169,13 @@ export async function startElection(user: SessionUser, treeId: string, branchId:
   if (!pool.some((u) => u.id === user.id)) throw new Error("Only someone linked to a person in this branch (and not already its head or second) can do this.");
   if (successionMode(pool.length) !== "election") throw new Error("You’re the only one who could lead this branch, so put yourself forward instead.");
   await db.insert(successions).values({ branchId: b.id, kind: "election", status: "voting", startedBy: user.id, votingEndsAt: later(WINDOW_DAYS) });
-  await notify(
+  await notifyImportant(
+    treeId,
     pool.map((u) => u.id),
     `${user.name} started a vote for a new head of the ${await branchName(treeId, b)} branch. Voting is open for ${WINDOW_DAYS} days.`,
     `/family/${b.id}`,
   );
-  await notify(leadersOf(b), `${user.name} started a vote for a new head of the ${await branchName(treeId, b)} branch. You’ll be asked to accept or reject the result.`, `/family/${b.id}`);
+  await notifyImportant(treeId, leadersOf(b), `${user.name} started a vote for a new head of the ${await branchName(treeId, b)} branch. You’ll be asked to accept or reject the result.`, `/family/${b.id}`);
 }
 
 export async function castVote(user: SessionUser, treeId: string, successionId: string, candidateId: string) {
@@ -202,7 +209,8 @@ export async function respondToSuccession(user: SessionUser, treeId: string, suc
     .returning({ id: successions.id });
   if (!done.length) return;
   const voters = await db.select({ id: successionVotes.voterUserId }).from(successionVotes).where(eq(successionVotes.successionId, s.id));
-  await notify(
+  await notifyImportant(
+    treeId,
     [s.candidateUserId, s.startedBy, ...voters.map((v) => v.id)],
     `${user.name} rejected the change of head for the ${await branchName(treeId, b)} branch.`,
     `/family/${b.id}`,
@@ -248,7 +256,7 @@ async function settleSuccession(treeId: string, successionId: string) {
 }
 
 /**
- * There is no background scheduler, so deadlines are checked whenever someone uses the app.
+ * Deadlines are checked whenever someone uses the app, and by the daily run.
  * Cheap: one query when nothing is due.
  */
 export async function settleDueSuccessions(treeId: string) {
@@ -256,13 +264,67 @@ export async function settleDueSuccessions(treeId: string) {
   const due = await db
     .select({ id: successions.id })
     .from(successions)
+    .innerJoin(branches, eq(branches.id, successions.branchId))
     .where(
-      or(
-        and(eq(successions.status, "voting"), lt(successions.votingEndsAt, now)),
-        and(eq(successions.status, "awaiting_heads"), lt(successions.objectionEndsAt, now)),
+      and(
+        eq(branches.treeId, treeId),
+        or(
+          and(eq(successions.status, "voting"), lt(successions.votingEndsAt, now)),
+          and(eq(successions.status, "awaiting_heads"), lt(successions.objectionEndsAt, now)),
+        ),
       ),
     );
   for (const s of due) await settleSuccession(treeId, s.id);
+}
+
+/** Families with a change of head under way, or one that can still be revoked: what the daily run looks at. */
+export async function treesWithOpenSuccessions() {
+  const rows = await db
+    .selectDistinct({ treeId: branches.treeId })
+    .from(successions)
+    .innerJoin(branches, eq(branches.id, successions.branchId))
+    .where(or(inArray(successions.status, ["voting", "awaiting_heads"]), and(eq(successions.status, "completed"), gt(successions.revocableUntil, new Date()))));
+  return rows.map((r) => r.treeId);
+}
+
+/**
+ * Remind whoever a deadline is waiting on: the head and second 3 days and 1 day before a change takes effect,
+ * people who haven't voted 2 days before a vote closes, and previous leaders on their last day to revoke.
+ * Call after settling, so nothing overdue is reminded about.
+ */
+export async function remindDeadlines(treeId: string) {
+  const { list } = await loadBranchesFresh(treeId);
+  for (const b of list) {
+    const s = (await openSuccession(b.id)) ?? (await revocableSuccession(b.id));
+    if (!s) continue;
+    const votes = s.status === "voting" ? await votesFor(s.id) : [];
+    const reminder = dueReminder(s);
+    if (!reminder) continue;
+    const once = await db
+      .update(successions)
+      .set({ reminded: reminder.stage })
+      .where(and(eq(successions.id, s.id), or(isNull(successions.reminded), ne(successions.reminded, reminder.stage))))
+      .returning({ id: successions.id });
+    if (!once.length) continue;
+    const name = await branchName(treeId, b);
+    const [cand] = s.candidateUserId ? await db.select({ name: users.name }).from(users).where(eq(users.id, s.candidateUserId)) : [];
+    const who = cand?.name ?? "someone else";
+    const by = deadlineLabel(reminder.deadline);
+    if (s.status === "voting") {
+      const voted = new Set(votes.map((v) => v.voterUserId));
+      const pool = await successionPool(treeId, b);
+      await notifyImportant(treeId, pool.map((u) => u.id).filter((id) => !voted.has(id)), `You haven’t voted for the new head of the ${name} branch yet. Voting closes on ${by}.`, `/family/${b.id}`);
+    } else if (s.status === "awaiting_heads") {
+      await notifyImportant(treeId, leadersOf(b), `Reminder: ${who} becomes head of the ${name} branch on ${by} unless you reject it before then.`, `/family/${b.id}`);
+    } else {
+      await notifyImportant(
+        treeId,
+        [s.previousHeadUserId, s.previousSecondUserId],
+        `Last chance: you can take back control of the ${name} branch from ${who} until ${by}.`,
+        `/family/${b.id}`,
+      );
+    }
+  }
 }
 
 export async function votesFor(successionId: string) {

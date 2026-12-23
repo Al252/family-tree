@@ -7,6 +7,7 @@ import { branchMembers, branchesContaining } from "@/lib/branches";
 import { FamilyGraph } from "@/lib/tree-layout";
 import type { SessionUser } from "@/server/auth";
 import { familyAccounts } from "@/server/members";
+import { notify } from "@/server/notices";
 import { loadGraph } from "@/server/tree";
 import {
   applyCreatePerson,
@@ -71,12 +72,6 @@ export async function canApproveIn(user: SessionUser, treeId: string, branchId: 
   if (user.role === "owner") return true;
   // Its own leaders, or leaders of any branch that contains this branch's root (and so everyone in it).
   return list.some((outer) => leadersOf(outer).includes(user.id) && outer.members.has(b.rootPersonId));
-}
-
-export async function notify(userIds: (string | null | undefined)[], text: string, href?: string) {
-  const ids = [...new Set(userIds.filter((x): x is string => !!x))];
-  if (!ids.length) return;
-  await db.insert(notifications).values(ids.map((userId) => ({ userId, text, href: href ?? null })));
 }
 
 export type ChangeKind =
@@ -157,7 +152,7 @@ export async function gateChange<K extends ChangeKind>(
     summary: req.summary,
   });
   const approvers = leadersOf(branch);
-  await notify(approvers, `${user.name} asked to ${req.summary}. It needs your approval.`, "/inbox");
+  await notify(treeId, approvers, `${user.name} asked to ${req.summary}. It needs your approval.`, "/inbox");
   return { queued: true, approvers };
 }
 
@@ -208,11 +203,12 @@ export async function decideChange(user: SessionUser, treeId: string, cr: Change
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Could not apply.";
       await db.update(changeRequests).set({ status: "failed", error: msg }).where(eq(changeRequests.id, cr.id));
-      await notify([cr.requestedBy], `Your request to ${cr.summary} was approved by ${user.name} but could not be applied: ${msg}`, "/inbox");
+      await notify(treeId, [cr.requestedBy], `Your request to ${cr.summary} was approved by ${user.name} but could not be applied: ${msg}`, "/inbox");
       return;
     }
   }
   await notify(
+    treeId,
     [cr.requestedBy],
     `${user.name} ${approve ? "approved" : "declined"} your request to ${cr.summary}.`,
     cr.personId && approve ? `/people/${cr.personId}` : "/inbox",

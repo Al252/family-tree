@@ -8,10 +8,14 @@ import { PasswordForm, ProfileForm } from "@/components/account/AccountForms";
 import { InviteForm, ResetLinkButton, RoleSelect } from "@/components/account/MemberControls";
 import { ConfirmButton } from "@/components/people/ConfirmButton";
 import { db, schema } from "@/db";
-import { ROLE_HINTS, ROLE_LABELS, currentUser, hasRole, requirePageAccount } from "@/server/auth";
+import { DeleteAccountForm, EmailNoticesForm, ResendButton, TestEmailButton } from "@/components/account/EmailForms";
+import { deletionPlan } from "@/server/account-deletion";
+import { pendingEmailChange } from "@/server/account-links";
+import { emailEnabled, emailSettings } from "@/server/email";
+import { ROLE_HINTS, ROLE_LABELS, currentUser, hasRole, mustConfirmEmail, requirePageAccount } from "@/server/auth";
 import { FamilyForm } from "@/components/family/FamilyForm";
 import { familyHeads } from "@/server/governance";
-import { familyAccounts } from "@/server/members";
+import { familyAccounts, isSiteOwner } from "@/server/members";
 import { checkStorage } from "@/server/storage";
 import { countPeople, getTree } from "@/server/tree";
 
@@ -53,7 +57,13 @@ export default function SettingsPage() {
         <StorageSettings />
       </Suspense>
       <Suspense fallback={null}>
+        <EmailSettings />
+      </Suspense>
+      <Suspense fallback={null}>
         <MembersSettings />
+      </Suspense>
+      <Suspense fallback={null}>
+        <DeleteAccount />
       </Suspense>
     </main>
   );
@@ -62,7 +72,7 @@ export default function SettingsPage() {
 async function StorageSettings() {
   await connection();
   const me = await currentUser();
-  if (me?.role !== "owner") return null;
+  if (!me || !(await isSiteOwner(me.id))) return null;
   const r = await checkStorage();
   return (
     <section className="card p-6">
@@ -86,8 +96,52 @@ async function StorageSettings() {
   );
 }
 
+/** For whoever runs the site: is email set up, and does it arrive? */
+async function EmailSettings() {
+  await connection();
+  const me = await currentUser();
+  if (!me || !(await isSiteOwner(me.id))) return null;
+  const s = emailSettings();
+  const daily = !!process.env.CRON_SECRET;
+  return (
+    <section className="card p-6">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold">Email</h2>
+        <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${s && daily ? "bg-accent/10 text-accent" : "bg-red-50 text-red-700"}`}>
+          {!s ? "Not set up" : daily ? "Set up" : "Reminders off"}
+        </span>
+      </div>
+      {s ? (
+        <>
+          <p className="mt-2 mb-4 text-sm text-muted">Sent through {s.host} as {s.from}.</p>
+          <TestEmailButton />
+        </>
+      ) : (
+        <p className="mt-2 text-sm text-muted">
+          Add SMTP_USER and SMTP_PASSWORD in Vercel (Settings › Environment Variables) and redeploy. Until then, nobody is asked to confirm
+          their email, reset links are shared by hand, and notices show only in the inbox.
+        </p>
+      )}
+      {!daily && <p className="mt-3 text-sm text-danger">Add CRON_SECRET in Vercel too, or deadline reminders won’t go out.</p>}
+    </section>
+  );
+}
+
+async function DeleteAccount() {
+  const me = await requirePageAccount();
+  const plan = await deletionPlan(me.id);
+  return (
+    <section className="card p-6">
+      <h2 className="mb-1 text-lg font-semibold">Delete your account</h2>
+      <DeleteAccountForm plan={plan} />
+    </section>
+  );
+}
+
 async function AccountSettings() {
   const me = await requirePageAccount();
+  const pendingEmail = await pendingEmailChange(me.id, me.email);
+  const [prefs] = await db.select({ notices: schema.users.emailNotices }).from(schema.users).where(eq(schema.users.id, me.id));
   return (
     <section className="card flex flex-col gap-6 p-6">
       <div className="flex items-center justify-between gap-3">
@@ -98,7 +152,17 @@ async function AccountSettings() {
           </span>
         )}
       </div>
-      <ProfileForm name={me.name} email={me.email} />
+      <div className="flex flex-col gap-3">
+        <ProfileForm key={me.email} name={me.name} email={me.email} />
+        {pendingEmail && <p className="text-sm text-muted">Waiting for you to confirm {pendingEmail}. Open the link we sent there.</p>}
+        {mustConfirmEmail(me) && (
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <span className="text-danger">This email address isn’t confirmed yet.</span>
+            <ResendButton />
+          </div>
+        )}
+        {emailEnabled() && <EmailNoticesForm on={prefs.notices} />}
+      </div>
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5 text-sm">
         <span>
           <span className="font-semibold">You on the tree: </span>
@@ -182,7 +246,7 @@ async function MembersSettings() {
                 </p>
                 <p className="truncate text-xs text-muted">{m.email}</p>
                 <p className="text-xs text-muted">Last signed in {fmt(m.lastSignInAt)}</p>
-                {m.id !== me.id && (
+                {m.id !== me.id && !(emailEnabled() && m.emailVerifiedAt) && (
                   <div className="mt-1">
                     <ResetLinkButton userId={m.id} />
                   </div>

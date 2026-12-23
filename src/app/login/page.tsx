@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { AuthShell } from "@/components/account/AuthShell";
 import { currentUser } from "@/server/auth";
+import { emailEnabled } from "@/server/email";
 import { LoginForm } from "./LoginForm";
 
 export const metadata = { title: "Sign in" };
@@ -15,6 +16,11 @@ async function Form({ searchParams }: { searchParams: PageProps<"/login">["searc
   if (await currentUser()) redirect(next);
   return (
     <>
+      {sp.deleted === "1" && (
+        <p role="status" className="mb-4 text-sm text-accent">
+          Your account has been deleted.
+        </p>
+      )}
       <LoginForm next={next} />
       <p className="mt-6 text-sm text-muted">
         New here?{" "}
@@ -22,7 +28,16 @@ async function Form({ searchParams }: { searchParams: PageProps<"/login">["searc
           Create an account
         </Link>
       </p>
-      <p className="mt-2 text-sm text-muted">Forgot your password? Ask the tree’s owner for a reset link.</p>
+      <p className="mt-2 text-sm text-muted">
+        Forgot your password?{" "}
+        {emailEnabled() ? (
+          <Link href="/forgot" className="link">
+            Reset it
+          </Link>
+        ) : (
+          "Ask the tree’s owner for a reset link."
+        )}
+      </p>
     </>
   );
 }

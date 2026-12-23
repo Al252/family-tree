@@ -5,6 +5,9 @@ import { parseFuzzyDate } from "@/lib/dates";
 import { RELATIONS, link, pruneFamilies, unlinkChild, unlinkPartner, type Relation } from "@/server/relations";
 import { deleteStored } from "@/server/storage";
 
+/** The record is already gone by now, so a storage hiccup is logged rather than shown as a failed edit. */
+const removeFiles = (...keys: (string | null)[]) => deleteStored(...keys).catch((e) => console.error("Could not delete stored files:", e));
+
 /**
  * The tree edits themselves, separate from who may make them: server actions call these directly,
  * or store the same payload as a change request that a family head approves later.
@@ -124,7 +127,7 @@ export async function applyDeletePerson(treeId: string, id: string) {
     const still = await db.select().from(mediaPeople).where(eq(mediaPeople.mediaId, p.id)).limit(1);
     if (!still.length) {
       await db.delete(media).where(eq(media.id, p.id));
-      await deleteStored(p.storageKey, p.thumbKey);
+      await removeFiles(p.storageKey, p.thumbKey);
     }
   }
 }
@@ -164,7 +167,7 @@ export async function applyDeleteMedia(mediaId: string) {
   if (!m) return;
   await db.update(people).set({ profileMediaId: null }).where(eq(people.profileMediaId, mediaId));
   await db.delete(media).where(eq(media.id, mediaId));
-  await deleteStored(m.storageKey, m.thumbKey);
+  await removeFiles(m.storageKey, m.thumbKey);
 }
 
 export async function applyLinkAccount(treeId: string, userId: string, personId: string) {
