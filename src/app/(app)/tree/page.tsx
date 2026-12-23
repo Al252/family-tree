@@ -1,8 +1,11 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { switchFamily } from "@/app/actions/join";
+import { RunButton } from "@/components/family/RunButton";
 import { TreeCanvas } from "@/components/tree/TreeCanvas";
 import { FamilyGraph, type TreeView } from "@/lib/tree-layout";
 import { hasRole, requirePageUser } from "@/server/auth";
+import { myFamilies } from "@/server/members";
 import { getTree, loadGraph } from "@/server/tree";
 
 export const metadata = { title: "Tree" };
@@ -15,7 +18,10 @@ async function TreeContent({ searchParams }: { searchParams: PageProps<"/tree">[
   const data = await loadGraph(tree.id);
   const canEdit = hasRole(await requirePageUser(), "editor");
 
-  if (!data.people.length) return <EmptyTree canEdit={canEdit} />;
+  if (!data.people.length) {
+    const others = (await myFamilies((await requirePageUser()).id)).filter((f) => f.people);
+    return <EmptyTree canEdit={canEdit} name={tree.name} others={others.map((f) => ({ id: f.tree.id, name: f.tree.name, people: f.people! }))} />;
+  }
 
   const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
   const ids = new Set(data.people.map((p) => p.id));
@@ -46,9 +52,26 @@ async function TreeContent({ searchParams }: { searchParams: PageProps<"/tree">[
   );
 }
 
-function EmptyTree({ canEdit }: { canEdit: boolean }) {
+function EmptyTree({ canEdit, name, others }: { canEdit: boolean; name: string; others: { id: string; name: string; people: number }[] }) {
   return (
-    <div className="flex flex-1 items-center justify-center p-6">
+    <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6">
+      {others.length > 0 && (
+        <div className="card w-full max-w-lg border-accent/40 p-6">
+          <h2 className="font-semibold">Looking for another family?</h2>
+          <p className="mt-1 text-sm text-muted">You’re in “{name}”, which is empty. You also belong to:</p>
+          <ul className="mt-2 flex flex-col divide-y divide-line">
+            {others.map((f) => (
+              <li key={f.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                <span>
+                  <span className="font-semibold">{f.name}</span>
+                  <span className="text-muted"> · {f.people} {f.people === 1 ? "person" : "people"}</span>
+                </span>
+                <RunButton action={switchFamily.bind(null, f.id)} label="Open" className="btn-secondary h-9 px-3 text-sm" />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div className="card max-w-lg p-8 text-center">
         {!canEdit ? (
           <>

@@ -3,7 +3,7 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { User, UserRole } from "@/db/schema";
 import { emailEnabled } from "@/server/email";
@@ -71,12 +71,12 @@ export const currentUser = cache(async (): Promise<SessionUser | null> => {
   if (!row || row.sessionVersion !== claims.version) return null;
   let { memberTree, role, personId } = row;
   if (!memberTree) {
-    // Not (or no longer) in their current family: fall back to any family they belong to.
+    // Not (or no longer) in their current family: fall back to one they belong to, with people in it if possible.
     const [other] = await db
       .select()
       .from(treeMembers)
       .where(and(eq(treeMembers.userId, row.id), eq(treeMembers.status, "active")))
-      .orderBy(asc(treeMembers.createdAt))
+      .orderBy(sql`exists (select 1 from people p where p.tree_id = ${treeMembers.treeId}) desc`, asc(treeMembers.createdAt))
       .limit(1);
     if (other) {
       ({ treeId: memberTree, role, personId } = other);

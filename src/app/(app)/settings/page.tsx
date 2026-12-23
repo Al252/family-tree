@@ -13,6 +13,7 @@ import { deletionPlan } from "@/server/account-deletion";
 import { pendingEmailChange } from "@/server/account-links";
 import { emailEnabled, emailSettings } from "@/server/email";
 import { ROLE_HINTS, ROLE_LABELS, currentUser, hasRole, mustConfirmEmail, requirePageAccount } from "@/server/auth";
+import { UnclaimedTree } from "@/components/family/UnclaimedTree";
 import { FamilyForm } from "@/components/family/FamilyForm";
 import { familyHeads } from "@/server/governance";
 import { familyAccounts, isSiteOwner } from "@/server/members";
@@ -49,6 +50,9 @@ export default function SettingsPage() {
       <h1 className="font-display text-2xl font-semibold md:text-[28px]">Settings</h1>
       <Suspense fallback={<section className="card p-6 text-sm text-muted">Loading your account…</section>}>
         <AccountSettings />
+      </Suspense>
+      <Suspense fallback={null}>
+        <UnclaimedTree />
       </Suspense>
       <Suspense fallback={<p className="text-muted">Loading…</p>}>
         <TreeSettings />
