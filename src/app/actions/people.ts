@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
 import { requireUser } from "@/server/auth";
-import { gateChange } from "@/server/governance";
+import { canEditDirectly, gateChange, requestLink } from "@/server/governance";
 import { fieldsFromForm, readPerson, validatePerson } from "@/server/mutations";
 import { RELATIONS, type Relation } from "@/server/relations";
 import { saveUpload } from "@/server/storage";
@@ -81,8 +81,11 @@ export async function createPerson(_prev: FormState, fd: FormData): Promise<Form
     const err = validatePerson(readPerson(fields));
     if (err) return { error: err };
   }
-  // "Add myself": the new person becomes this account's person.
-  const linkUserId = str(fd, "me") === "1" && !user.personId ? user.id : null;
+  // "Add myself": the new person becomes this account's person, once someone confirms it (see requestLink).
+  // If adding them needs approval anyway, approving it confirms the link too.
+  const addingMe = str(fd, "me") === "1" && !user.personId;
+  const creationQueued = !(await canEditDirectly(user, tree.id, of));
+  const linkUserId = addingMe && creationQueued ? user.id : null;
   const who = existingId ? await nameOf(existingId) : displayName(readPerson(fields));
   const summary = of ? `add ${who} as ${RELATION_WORDS[relation]} of ${await nameOf(of)}` : `add ${who}`;
 
@@ -95,6 +98,7 @@ export async function createPerson(_prev: FormState, fd: FormData): Promise<Form
   revalidatePath("/", "layout");
   if (outcome.queued) redirect(`/people/${of}?pending=1`);
   const newId = outcome.result!;
+  if (addingMe && (await requestLink(user, tree.id, newId, who)).queued) redirect(`/people/${newId}?linking=1`);
   redirect(of ? `/tree?focus=${of}${existingId ? `&selected=${newId}` : `&new=${newId}`}` : `/tree?focus=${newId}&new=${newId}`);
 }
 

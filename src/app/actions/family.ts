@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
 import { requireAccount, requireUser } from "@/server/auth";
-import { canApproveIn, decideChange, eligibleMembers, gateChange, leadersOf, loadBranches, markAllRead } from "@/server/governance";
+import { canApproveIn, canApproveRequest, decideChange, eligibleMembers, governingBranch, leadersOf, loadBranches, markAllRead, requestLink } from "@/server/governance";
 import { notify } from "@/server/notices";
 import { cancelSuccession, castVote, claimHeadship, respondToSuccession, revokeSuccession, startElection } from "@/server/succession";
 import { branchMembers } from "@/lib/branches";
@@ -41,14 +41,31 @@ export async function linkMe(personId: string): Promise<FamilyState> {
   const [taken] = await db.select({ id: treeMembers.userId }).from(treeMembers).where(eq(treeMembers.personId, personId));
   if (taken && taken.id !== user.id) return { error: "Someone else’s account is already linked to this person." };
   if (user.personId === personId) return {};
-  const outcome = await gateChange(user, tree.id, {
-    kind: "linkAccount",
-    personId,
-    payload: { userId: user.id, personId },
-    summary: `link their account to ${displayName(p)} (“this is me”)`,
-  });
+  const outcome = await requestLink(user, tree.id, personId, displayName(p));
   done();
-  redirect(`/people/${personId}${outcome.queued ? "?pending=1" : ""}`);
+  redirect(`/people/${personId}${outcome.queued ? "?linking=1" : ""}`);
+}
+
+/** A family head or owner undoes a wrong "this is me". */
+export async function unlinkAccount(personId: string): Promise<FamilyState> {
+  const me = await requireUser();
+  const tree = await getTree();
+  const [m] = await db
+    .select()
+    .from(treeMembers)
+    .where(and(eq(treeMembers.treeId, tree.id), eq(treeMembers.personId, personId)));
+  if (!m) return {};
+  if (m.userId === me.id) return { error: "Use “That’s not me” on your account page." };
+  if (m.role === "owner" && me.role !== "owner") return { error: "Only an owner can unlink an owner." };
+  const branch = await governingBranch(tree.id, personId);
+  if (me.role !== "owner" && !(await canApproveRequest(me, tree.id, branch?.id ?? null))) {
+    return { error: "Only a family head or owner can unlink someone." };
+  }
+  await db.update(treeMembers).set({ personId: null }).where(and(eq(treeMembers.treeId, tree.id), eq(treeMembers.userId, m.userId)));
+  const [p] = await db.select().from(people).where(eq(people.id, personId));
+  await notify(tree.id, [m.userId], `${me.name} unlinked your account from ${p ? displayName(p) : "a person"} on the tree. Find yourself again, or add yourself.`, "/me");
+  done();
+  return {};
 }
 
 export async function unlinkMe() {

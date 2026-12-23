@@ -12,14 +12,14 @@ import { PhotoUpload } from "@/components/people/PhotoUpload";
 import { yearOf } from "@/lib/dates";
 import { FamilyGraph } from "@/lib/tree-layout";
 import { inArray } from "drizzle-orm";
-import { linkMe } from "@/app/actions/family";
+import { linkMe, unlinkAccount } from "@/app/actions/family";
 import { ChangeList } from "@/components/family/ChangeList";
 import { RunButton } from "@/components/family/RunButton";
 import { db, schema } from "@/db";
 import { branchesContaining } from "@/lib/branches";
 import { hasRole, requirePageUser } from "@/server/auth";
 import { familyAccounts } from "@/server/members";
-import { canApproveIn, canEditDirectly, governingBranch, isFamilyHead, loadBranches, pendingForPerson } from "@/server/governance";
+import { canApproveRequest, canEditDirectly, governingBranch, isFamilyHead, loadBranches, pendingForPerson } from "@/server/governance";
 import { FamilyForm } from "@/components/family/FamilyForm";
 import { settleDueSuccessions } from "@/server/succession";
 import { BranchPanel } from "@/components/family/BranchPanel";
@@ -60,10 +60,15 @@ async function ProfileContent({
   const { list: branchList } = await loadBranches(tree.id);
   const governing = await governingBranch(tree.id, id);
   const direct = await canEditDirectly(me, tree.id, id, { selfEdit: true });
-  const canDecideHere = governing ? await canApproveIn(me, tree.id, governing.id) : false;
+  const canDecideHere = await canApproveRequest(me, tree.id, governing?.id ?? null);
   const pending = await pendingForPerson(id);
   const visiblePending = canDecideHere ? pending : pending.filter((r) => r.cr.requestedBy === me.id);
   const linkedAccount = (await familyAccounts(tree.id)).find((a) => a.personId === id);
+  // Family heads and owners can undo a wrong "this is me" (only an owner can unlink an owner).
+  const canUnlink =
+    !!linkedAccount &&
+    linkedAccount.id !== me.id &&
+    (me.role === "owner" || (linkedAccount.role !== "owner" && canDecideHere));
   const leaderIds = governing ? [governing.headUserId, governing.secondUserId].filter((x): x is string => !!x) : [];
   const leaderNames = leaderIds.length
     ? (await db.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).where(inArray(schema.users.id, leaderIds))).map(
@@ -142,9 +147,19 @@ async function ProfileContent({
             {linkedAccount && linkedAccount.id !== me.id && `${linkedAccount.name}’s account`}
           </p>
         )}
+        {canUnlink && (
+          <div className="mt-2">
+            <RunButton action={unlinkAccount.bind(null, id)} label={`Not ${linkedAccount!.name}? Unlink`} pendingLabel="Unlinking…" className="text-sm text-muted hover:text-danger hover:underline" />
+          </div>
+        )}
       </ProfileHead>
 
       <div className="mx-auto mt-10 flex w-full max-w-6xl flex-col gap-5 px-4 pb-16 md:mt-14 md:px-8">
+        {sp.linking === "1" && (
+          <p role="status" className="note">
+            A family head will confirm that this is you. You’ll get a notice once they do.
+          </p>
+        )}
         {sp.pending === "1" && (
           <p role="status" className="note">
             Sent for approval{leaderNames.length ? ` to ${leaderNames.join(" and ")}` : ""}. It will show here once it’s approved.
