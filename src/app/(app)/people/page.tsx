@@ -19,7 +19,7 @@ async function PeopleList({ searchParams }: { searchParams: PageProps<"/people">
         <div>
           <h1 className="font-display text-2xl font-semibold md:text-[28px]">{q ? `Results for “${q}”` : "People"}</h1>
           <p className="mt-1 text-sm text-muted">
-            {q ? `${rows.length} ${rows.length === 1 ? "match" : "matches"}, closest first` : `${data.people.length} people in the tree`}
+            {q ? `${rows.length} ${rows.length === 1 ? "match" : "matches"}, closest first` : `${data.people.length} ${data.people.length === 1 ? "person" : "people"} in the tree`}
           </p>
         </div>
         <form action="/people" role="search" className="ml-auto flex gap-2">

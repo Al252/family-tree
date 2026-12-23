@@ -4,6 +4,10 @@ import { Pool } from "pg";
 import { poolConfig } from "../src/db/connection";
 
 async function main() {
+  // Stop the deployment (the live site stays as it was) rather than publish one where sign-ins could be forged.
+  if (process.env.VERCEL_ENV === "production" && [undefined, "", "change-me-to-a-long-random-string"].includes(process.env.SESSION_SECRET)) {
+    throw new Error("Set SESSION_SECRET to a long random string in the Vercel project settings, then redeploy.");
+  }
   const url = process.env.DATABASE_URL;
   if (!url) {
     if (process.env.VERCEL) throw new Error("DATABASE_URL is not set in the Vercel project settings.");
