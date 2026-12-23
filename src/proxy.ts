@@ -16,6 +16,6 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Everything except the sign-in, sign-up, password reset and email confirmation pages, the daily run (which checks its own secret) and static assets.
-  matcher: ["/((?!login|signup|reset|forgot|confirm|api/daily$|_next/static|_next/image|favicon.ico|icon.svg|manifest.webmanifest).*)"],
+  // Everything except the sign-in, sign-up, password reset, email confirmation, privacy, terms and removal request pages, the daily run (which checks its own secret) and static assets.
+  matcher: ["/((?!login|signup|reset|forgot|confirm|privacy$|terms$|removal$|removal/|api/daily$|_next/static|_next/image|favicon.ico|icon.svg|manifest.webmanifest).*)"],
 };

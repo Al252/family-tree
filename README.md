@@ -20,6 +20,7 @@ Built with Next.js 16 (App Router, TypeScript), PostgreSQL with Drizzle ORM, and
 - **Inbox and email**: notifications for approvals, decisions and changes of head, in the app and by email. Everyday emails are bundled (at most one an hour) and can be turned off; changes of head are always emailed at once, with reminders before each deadline.
 - **Email accounts**: new accounts confirm their address before they can search for, join or start a family; people reset their own password by email. Without email settings all of this is skipped and the site works as before.
 - **Deleting an account**: from Settings, with the password. Branches they head pass to the second; a family with no other member is deleted with its photos; the only owner of a shared family must name another first.
+- **Privacy**: a privacy policy (`/privacy`), terms (`/terms`) and a removal page (`/removal`) that works without an account. The requester confirms their email; the request then goes to one account (`SITE_ADMIN_EMAIL`, or the longest-standing owner of the first family), who sees possible matches at `/requests`, asks the family or removes the person, and replies. The operator's name, country and contact address go in `src/lib/legal.ts`; until they are set, the pages say they are drafts. When the app starts storing something new, update `/privacy` too.
 - **Spam protection**: limits on sign-ins, sign-ups, password resets, emails and join requests, plus a hidden field that catches automated sign-ups.
 
 ## Run it locally
@@ -66,6 +67,7 @@ Open http://localhost:3000. Start with yourself, or go to **Import / export** an
    | `APP_PASSWORD` | optional: lets whoever knows it claim, as owner, a family tree that has no members (the tree from before accounts, if nobody had an account when accounts arrived) |
    | `SESSION_SECRET` | any long random string (changing it signs everyone out) |
    | `SMTP_USER`, `SMTP_PASSWORD` | the account that sends email. For Gmail: the address, and an [app password](https://support.google.com/accounts/answer/185833) (needs 2-Step Verification) |
+   | `SITE_ADMIN_EMAIL` | optional: the account that handles requests from the removal page; it must have confirmed that address |
    | `CRON_SECRET` | any long random string; lets Vercel start the daily run (reminders, unsent emails) |
    | `SMTP_HOST`, `SMTP_PORT`, `EMAIL_FROM` | only for a provider other than Gmail, e.g. `smtp.resend.com`, `465`, `Family Tree <hello@your-domain>` |
    | `APP_URL` | only if the site’s address isn’t the one Vercel gives it; used for links in emails |

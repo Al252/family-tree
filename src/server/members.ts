@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, isNotNull, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 
 const { users, treeMembers } = schema;
@@ -50,6 +50,29 @@ export async function isSiteOwner(userId: string) {
   const [first] = await db.select({ id: schema.trees.id }).from(schema.trees).orderBy(asc(schema.trees.createdAt)).limit(1);
   const m = first && (await membership(first.id, userId));
   return !!m && m.status === "active" && m.role === "owner";
+}
+
+/**
+ * The one account that handles privacy requests, which can concern any family: SITE_ADMIN_EMAIL if set,
+ * otherwise the longest-standing owner of the first family. Narrower than isSiteOwner on purpose, so that
+ * making a relative an owner of the first family doesn't let them look into other families.
+ */
+export async function siteOperatorId(): Promise<string | null> {
+  const email = process.env.SITE_ADMIN_EMAIL?.trim().toLowerCase();
+  if (email) {
+    // Only once confirmed: anyone can sign up with an address that isn't theirs.
+    const [u] = await db.select({ id: users.id }).from(users).where(and(eq(users.email, email), isNotNull(users.emailVerifiedAt)));
+    return u?.id ?? null;
+  }
+  const [first] = await db.select({ id: schema.trees.id }).from(schema.trees).orderBy(asc(schema.trees.createdAt)).limit(1);
+  if (!first) return null;
+  const [owner] = await db
+    .select({ id: treeMembers.userId })
+    .from(treeMembers)
+    .where(and(eq(treeMembers.treeId, first.id), eq(treeMembers.role, "owner"), eq(treeMembers.status, "active")))
+    .orderBy(asc(treeMembers.createdAt), asc(treeMembers.userId))
+    .limit(1);
+  return owner?.id ?? null;
 }
 
 /** Every family someone belongs to or has asked to join, with enough to tell apart two that share a name. */

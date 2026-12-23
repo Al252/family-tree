@@ -25,7 +25,13 @@ vi.mock("nodemailer", () => ({
     }),
   },
 }));
-vi.mock("@/server/storage", () => ({ deleteStored: async (...k: string[]) => void removed.push(...k) }));
+let storageDown = false;
+vi.mock("@/server/storage", () => ({
+  deleteStored: async (...k: string[]) => {
+    if (storageDown) throw new Error("storage down");
+    removed.push(...k);
+  },
+}));
 
 describe.skipIf(!url)("pilot features against a database", async () => {
   if (!url) return;
@@ -37,8 +43,11 @@ describe.skipIf(!url)("pilot features against a database", async () => {
   const { allow, clearLimit } = await import("@/server/limits");
   const { deleteAccount, deletionPlan, releaseLeadership, removeEmptyFamily } = await import("@/server/account-deletion");
   const { myFamilies, orphanedTrees } = await import("@/server/members");
+  const { siteOperatorId } = await import("@/server/members");
+  const privacy = await import("@/server/privacy-requests");
+  const { applyDeletePerson } = await import("@/server/mutations");
   const { runDaily } = await import("@/server/daily");
-  const { users, trees, treeMembers, people, branches, successions, notifications, media } = schema;
+  const { users, trees, treeMembers, people, branches, successions, notifications, media, mediaPeople, changeRequests, privacyRequests, filesToDelete } = schema;
 
   const settle = async () => {
     while (background.length) await background.shift();
@@ -72,6 +81,7 @@ describe.skipIf(!url)("pilot features against a database", async () => {
     sent.length = 0;
     removed.length = 0;
     refuse = false;
+    storageDown = false;
   });
   afterAll(async () => {
     await pool.end();
@@ -211,5 +221,112 @@ describe.skipIf(!url)("pilot features against a database", async () => {
     await db.transaction((tx) => releaseLeadership(tx, t.id, ben.id, "Ben"));
     await deliverWaiting();
     expect(mailTo(ben)).toHaveLength(0);
+  });
+
+  const ask = (personName: string, over = {}) => ({
+    kind: "remove", about: "self", personName, familyName: null, details: null, requesterName: "Rae", requesterEmail: `${randomUUID()}@example.com`, ...over,
+  });
+  const confirmed = async (r: ReturnType<typeof ask>) => {
+    await privacy.fileRequest(r);
+    expect(await privacy.confirmRequest(mailTo({ email: r.requesterEmail })[0].text.match(/\/removal\/(\S+)/)![1])).toBe(true);
+    return (await db.select().from(privacyRequests).where(eq(privacyRequests.requesterEmail, r.requesterEmail)))[0];
+  };
+
+  it("opens a privacy request only once its address is confirmed, and only once", async () => {
+    const r = ask("Zed Quill", { details: "http://spam.example" });
+    await privacy.fileRequest(r);
+    const [mail] = mailTo({ email: r.requesterEmail });
+    expect(mail.text).not.toMatch(/Rae|Quill|spam/);
+    const token = mail.text.match(/\/removal\/(\S+)/)![1];
+    expect((await privacy.listRequests()).open.some((x) => x.requesterEmail === r.requesterEmail)).toBe(false);
+    expect(await privacy.confirmRequest("wrong")).toBe(false);
+    expect(await privacy.confirmRequest(token)).toBe(true);
+    expect(await privacy.confirmRequest(token)).toBe(false);
+    refuse = true;
+    const lost = ask("Zed Quill");
+    await expect(privacy.fileRequest(lost)).rejects.toThrow();
+    expect(await db.select().from(privacyRequests).where(eq(privacyRequests.requesterEmail, lost.requesterEmail))).toHaveLength(0);
+  });
+
+  it("removes only someone the request matches, tells the family without naming anyone, and replies", async () => {
+    const [head, t] = [await user("Kit"), await tree()];
+    const other = await join(t.id, head.id, "owner");
+    const name = `Nia${randomUUID().slice(0, 6)}`;
+    const [p] = await db.insert(people).values({ treeId: t.id, givenName: name, surname: "Vale" }).returning();
+    const r = await confirmed(ask(`${name} vale`));
+    expect((await privacy.findMatches(r)).map((m) => m.id)).toEqual([p.id]);
+    await expect(privacy.removeMatch(r.id, other)).rejects.toThrow();
+    await privacy.askFamily(r.id, p.id);
+    await privacy.removeMatch(r.id, p.id);
+    await settle();
+    expect(await db.select().from(people).where(eq(people.id, p.id))).toHaveLength(0);
+    expect(await db.select().from(people).where(eq(people.id, other))).toHaveLength(1);
+    expect(mailTo(head)).toHaveLength(2);
+    expect(mailTo(head).map((m) => m.text).join()).not.toMatch(/Rae|Nia/);
+    refuse = true;
+    await expect(privacy.answerRequest(r.id, "Done.")).rejects.toThrow();
+    refuse = false;
+    await privacy.answerRequest(r.id, "Done.");
+    expect(mailTo({ email: r.requesterEmail }).at(-1)!.text).toContain("Done.");
+    await expect(privacy.removeMatch(r.id, other)).rejects.toThrow("already answered");
+  });
+
+  it("won't remove anyone for a request that didn't ask for it", async () => {
+    const t = await tree();
+    const name = `Oda${randomUUID().slice(0, 6)}`;
+    const [p] = await db.insert(people).values({ treeId: t.id, givenName: name, surname: "Vale" }).returning();
+    const r = await confirmed(ask(`${name} Vale`, { kind: "correct" }));
+    await expect(privacy.removeMatch(r.id, p.id)).rejects.toThrow();
+  });
+
+  it("clears a deleted person from past edits and notices, and retries files storage failed to delete", async () => {
+    const { ann, ben, t, b } = await handover(inDays(5));
+    const add = (givenName: string) => db.insert(people).values({ treeId: t.id, givenName, surname: "Moss" }).returning().then((x) => x[0]);
+    const [una, twin1] = [await add("Una"), await add("Tam")];
+    await add("Tam");
+    const cr = (o: object) => db.insert(changeRequests).values({ branchId: b.id, requestedBy: ben.id, kind: "createPerson", payload: {}, summary: "x", ...o }).returning().then((x) => x[0]);
+    const created = await cr({ payload: { fields: { givenName: "Una", surname: "Moss", notes: "secret" } }, summary: "add Una Moss", status: "applied" });
+    const edit = await cr({ kind: "updatePerson", personId: una.id, payload: { personId: una.id, fields: { notes: "secret" } }, summary: "edit Una Moss’s details" });
+    const unrelated = await cr({ payload: { fields: { givenName: "Tam", surname: "Moss" } }, summary: "add Tam Moss", status: "applied" });
+    await db.insert(notifications).values([{ userId: ann.id, treeId: t.id, text: "Ben asked to add Una Moss." }, { userId: ann.id, treeId: t.id, text: "Ben asked to add Tam Moss." }]);
+    const key = `${t.id}/una.jpg`;
+    const [m] = await db.insert(media).values({ treeId: t.id, storageKey: key, mimeType: "image/jpeg" }).returning();
+    await db.insert(mediaPeople).values({ mediaId: m.id, personId: una.id });
+
+    storageDown = true;
+    await applyDeletePerson(t.id, una.id);
+    await applyDeletePerson(t.id, twin1.id);
+    const row = async (id: string) => (await db.select().from(changeRequests).where(eq(changeRequests.id, id)))[0];
+    expect(await row(created.id)).toMatchObject({ payload: {}, status: "applied" });
+    expect(await row(edit.id)).toMatchObject({ payload: {}, status: "withdrawn" });
+    expect((await row(edit.id)).summary).not.toContain("Una");
+    expect((await row(unrelated.id)).summary).toBe("add Tam Moss");
+    const texts = (await db.select().from(notifications).where(eq(notifications.treeId, t.id))).map((n) => n.text);
+    expect(texts).toContain("Ben asked to add someone since removed.");
+    expect(texts).toContain("Ben asked to add Tam Moss.");
+    expect(await db.select().from(filesToDelete).where(eq(filesToDelete.storageKey, key))).toHaveLength(1);
+    storageDown = false;
+    await runDaily();
+    expect(removed).toContain(key);
+  });
+
+  it("drops old requests, and reminds the operator once before one is due", async () => {
+    const operator = await user("Op");
+    process.env.SITE_ADMIN_EMAIL = operator.email;
+    const row = (o: object) => db.insert(privacyRequests).values({ ...ask("Old One"), status: "open", ...o }).returning().then((x) => x[0]);
+    const exists = async (r: { id: string }) => (await db.select().from(privacyRequests).where(eq(privacyRequests.id, r.id))).length === 1;
+    const stale = await row({ status: "unconfirmed", createdAt: inDays(-8) });
+    const old = await row({ status: "closed", closedAt: inDays(-366) });
+    const recent = await row({ status: "closed", closedAt: inDays(-300) });
+    const due = await row({ confirmedAt: inDays(-25) });
+    await runDaily();
+    await runDaily();
+    await settle();
+    expect([await exists(stale), await exists(old), await exists(recent), await exists(due)]).toEqual([false, false, true, true]);
+    expect(mailTo(operator)).toHaveLength(1);
+    const imposter = await user("Imp", { emailVerifiedAt: null });
+    process.env.SITE_ADMIN_EMAIL = imposter.email;
+    expect(await siteOperatorId()).toBeNull();
+    delete process.env.SITE_ADMIN_EMAIL;
   });
 });

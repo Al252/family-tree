@@ -14,9 +14,11 @@ import { pendingEmailChange } from "@/server/account-links";
 import { emailEnabled, emailSettings } from "@/server/email";
 import { ROLE_HINTS, ROLE_LABELS, currentUser, hasRole, mustConfirmEmail, requirePageAccount } from "@/server/auth";
 import { UnclaimedTree } from "@/components/family/UnclaimedTree";
+import { LegalLinks } from "@/components/legal/LegalLinks";
 import { FamilyForm } from "@/components/family/FamilyForm";
 import { familyHeads } from "@/server/governance";
-import { familyAccounts, isSiteOwner } from "@/server/members";
+import { familyAccounts, isSiteOwner, siteOperatorId } from "@/server/members";
+import { countOpenRequests } from "@/server/privacy-requests";
 import { checkStorage } from "@/server/storage";
 import { countPeople, getTree } from "@/server/tree";
 
@@ -64,11 +66,15 @@ export default function SettingsPage() {
         <EmailSettings />
       </Suspense>
       <Suspense fallback={null}>
+        <PrivacyRequests />
+      </Suspense>
+      <Suspense fallback={null}>
         <MembersSettings />
       </Suspense>
       <Suspense fallback={null}>
         <DeleteAccount />
       </Suspense>
+      <LegalLinks />
     </main>
   );
 }
@@ -127,6 +133,25 @@ async function EmailSettings() {
         </p>
       )}
       {!daily && <p className="mt-3 text-sm text-danger">Add CRON_SECRET in Vercel too, or deadline reminders won’t go out.</p>}
+    </section>
+  );
+}
+
+/** For the one account that handles requests from the public removal form. */
+async function PrivacyRequests() {
+  await connection();
+  const me = await currentUser();
+  if (!me || (await siteOperatorId()) !== me.id) return null;
+  const n = await countOpenRequests();
+  return (
+    <section className="card flex flex-wrap items-center justify-between gap-3 p-6">
+      <div>
+        <h2 className="text-lg font-semibold">Privacy requests</h2>
+        <p className="mt-1 text-sm text-muted">{n ? `${n} waiting for you` : "None waiting"}. People send these from the removal page, for any family on this site.</p>
+      </div>
+      <Link href="/requests" className="btn-secondary">
+        Open
+      </Link>
     </section>
   );
 }

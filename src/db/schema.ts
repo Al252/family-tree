@@ -380,6 +380,39 @@ export const filesToDelete = pgTable("files_to_delete", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Requests about someone's details (take them off a tree, correct them, get a copy), from the public form.
+ * They come from people who may have no account, so nothing here points at a tree until whoever runs the site looks.
+ */
+export const privacyRequests = pgTable(
+  "privacy_requests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** remove, correct, copy or other */
+    kind: text("kind").notNull(),
+    /** self, child, other or died */
+    about: text("about").notNull(),
+    personName: text("person_name").notNull(),
+    familyName: text("family_name"),
+    details: text("details"),
+    requesterName: text("requester_name").notNull(),
+    requesterEmail: text("requester_email").notNull(),
+    /** unconfirmed (waiting for the emailed link), open or closed */
+    status: text("status").notNull(),
+    tokenHash: text("token_hash").unique(),
+    /** When they proved the address is theirs. Null on an open request: email was not set up. */
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+    /** Families whose heads have been asked to deal with it. */
+    askedTreeIds: uuid("asked_tree_ids").array().notNull().default(sql`'{}'::uuid[]`),
+    remindedAt: timestamp("reminded_at", { withTimezone: true }),
+    reply: text("reply"),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("privacy_requests_status_idx").on(t.status)],
+);
+
+export type PrivacyRequest = typeof privacyRequests.$inferSelect;
 export type Branch = typeof branches.$inferSelect;
 export type ChangeRequest = typeof changeRequests.$inferSelect;
 export type Succession = typeof successions.$inferSelect;
