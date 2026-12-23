@@ -1,4 +1,4 @@
-import { useId, type SVGProps } from "react";
+import type { SVGProps } from "react";
 
 type P = SVGProps<SVGSVGElement> & { size?: number };
 
@@ -47,26 +47,6 @@ export const FitIcon = (p: P) => (
 export const CloseIcon = (p: P) => (
   <svg {...base(p)}><path d="M6 6l12 12M18 6 6 18" /></svg>
 );
-/** Two generations joined: the app's mark. */
-export const LogoMark = ({ size = 32 }: { size?: number }) => {
-  // Its own id each time: a fill that points into a hidden copy of the mark would not be drawn.
-  const fill = useId();
-  return (
-  <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" className="shrink-0">
-    <defs>
-      <linearGradient id={fill} x1="0" y1="0" x2="0" y2="1">
-        <stop stopColor="#2f9a6c" />
-        <stop offset="1" stopColor="#14573b" />
-      </linearGradient>
-    </defs>
-    <rect width="64" height="64" rx="15" fill={`url(#${fill})`} />
-    <path d="M21 22H43M32 22V43" stroke="#fff" strokeOpacity=".6" strokeWidth="3.5" />
-    <circle cx="20" cy="22" r="8" fill="#fff" />
-    <circle cx="44" cy="22" r="8" fill="#fff" />
-    <circle cx="32" cy="45" r="8" fill="#fff" />
-  </svg>
-  );
-};
 export const PathIcon = (p: P) => (
   <svg {...base(p)}><circle cx="5" cy="19" r="2.5" /><circle cx="19" cy="5" r="2.5" /><path d="M7.5 19H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h7.5" /></svg>
 );

@@ -37,7 +37,7 @@ export async function fileRequest(r: NewRequest) {
     await sendEmail({
       to: r.requesterEmail,
       subject: "Confirm your privacy request",
-      paragraphs: ["Someone used this address to send a privacy request to Family Tree. If that was you, confirm it and we’ll start on it."],
+      paragraphs: ["Someone used this address to send a privacy request to Heritage. If that was you, confirm it and we’ll start on it."],
       action: { label: "Confirm my request", path: `/removal/${token}` },
       footer: `This link works for ${UNCONFIRMED_DAYS} days. If it wasn’t you, ignore this email and the request will be deleted.`,
     });
@@ -184,7 +184,7 @@ export async function answerRequest(requestId: string, reply: string) {
       to: r.requesterEmail,
       subject: "About your privacy request",
       paragraphs: [`Hello ${r.requesterName},`, ...reply.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean)],
-      footer: "You get this because you sent a privacy request to Family Tree. Reply to this email if something isn’t right.",
+      footer: "You get this because you sent a privacy request to Heritage. Reply to this email if something isn’t right.",
     });
   }
   await db.update(privacyRequests).set({ status: "closed", reply, closedAt: new Date() }).where(eq(privacyRequests.id, r.id));

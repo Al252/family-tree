@@ -39,7 +39,7 @@ async function Content({ params }: { params: PageProps<"/confirm/[token]">["para
     <>
       <h1 className="mb-2 text-[32px] leading-tight font-semibold tracking-tight">Confirm your email</h1>
       <p className="mb-5 text-sm text-muted">
-        Use <span className="font-semibold text-ink">{link.email}</span> for your Family Tree account? If you didn’t sign up, just close this page.
+        Use <span className="font-semibold text-ink">{link.email}</span> for your Heritage account? If you didn’t sign up, just close this page.
       </p>
       <RunButton action={confirmEmail.bind(null, token)} label="Yes, confirm it" pendingLabel="Confirming…" className="btn-primary" />
     </>

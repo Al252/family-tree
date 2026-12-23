@@ -7,6 +7,7 @@ import { GO_TO } from "@/components/Spotlight";
 import { Camera, type View } from "@/lib/camera";
 import { kinPath } from "@/lib/kinship";
 import { lifetimes } from "@/lib/lifetimes";
+import { Rings } from "@/lib/rings";
 import { CARD_H, CARD_W, FamilyGraph, layoutTree, tracePath, type TreeFamily, type TreePerson, type TreeView } from "@/lib/tree-layout";
 import { PersonPanel } from "./PersonPanel";
 import { RelatedCard } from "./RelatedCard";
@@ -117,6 +118,9 @@ export function TreeCanvas({
   const viewport = useRef<HTMLDivElement>(null);
   const world = useRef<HTMLDivElement>(null);
   const camera = useRef<Camera | null>(null);
+  const backdrop = useRef<HTMLCanvasElement>(null);
+  const lamp = useRef<HTMLDivElement>(null);
+  const rings = useRef<Rings | null>(null);
   const [windowKey, setWindowKey] = useState<string | null>(null);
   const big = layout.nodes.length > 80;
   const isBig = useRef(big);
@@ -125,7 +129,11 @@ export function TreeCanvas({
     const el = viewport.current!;
     let frame = 0;
     let last = 0;
-    const draw = ({ x, y, k }: View) => {
+    const behind = new Rings(backdrop.current!, lamp.current!);
+    rings.current = behind;
+    const draw = (v: View) => {
+      const { x, y, k } = v;
+      behind.follow(v, el.clientWidth, el.clientHeight);
       const w = world.current;
       if (!w) return;
       w.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${k})`;
@@ -153,16 +161,28 @@ export function TreeCanvas({
     cam.minK = MIN_K;
     cam.maxK = MAX_K;
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const setCalm = () => (cam.still = calm.matches);
+    const setCalm = () => (cam.still = behind.still = calm.matches);
     setCalm();
     calm.addEventListener("change", setCalm);
-    const watch = new ResizeObserver(() => cam.setSize(el.clientWidth, el.clientHeight));
+    const fit = () => {
+      behind.resize(el.clientWidth, el.clientHeight);
+      cam.setSize(el.clientWidth, el.clientHeight);
+    };
+    const watch = new ResizeObserver(fit);
     watch.observe(el);
-    cam.setSize(el.clientWidth, el.clientHeight);
+    fit();
+    const dark = window.matchMedia("(prefers-color-scheme: dark)");
+    const recolour = () => behind.recolour();
+    dark.addEventListener("change", recolour);
+    const shine = (e: PointerEvent) => e.pointerType === "mouse" && behind.shine(e.clientX, e.clientY);
+    window.addEventListener("pointermove", shine);
     camera.current = cam;
     return () => {
       cancelAnimationFrame(frame);
+      behind.stop();
       watch.disconnect();
+      dark.removeEventListener("change", recolour);
+      window.removeEventListener("pointermove", shine);
       calm.removeEventListener("change", setCalm);
     };
   }, []);
@@ -209,6 +229,7 @@ export function TreeCanvas({
     if (!cam || !layout.width) return;
     isBig.current = big;
     cam.setWorld(layout.width, layout.height);
+    rings.current?.setWorld(layout.width, layout.height);
     const first = !started.current;
     started.current = true;
     const place = () => {
@@ -434,6 +455,9 @@ export function TreeCanvas({
   const person = selected && !link && year === null ? byId.get(selected) : undefined;
   const firstYear = useMemo(() => Math.min(...[...lives.values()].map((l) => l.born ?? Infinity)), [lives]);
   const hasTime = Number.isFinite(firstYear) && firstYear < thisYear;
+  useEffect(() => {
+    rings.current?.grow(year === null || !hasTime ? 1 : Math.max(0, (year - firstYear) / (thisYear - firstYear)));
+  }, [year, hasTime, firstYear, thisYear]);
   const n = view === "everyone" ? people.length : layout.nodes.length;
   const newcomer = arrived ? byId.get(arrived) : undefined;
   const tool = "press flex h-11 min-w-11 cursor-pointer items-center justify-center gap-2 rounded-full text-[15px] font-medium hover:bg-ink/6";
@@ -453,8 +477,12 @@ export function TreeCanvas({
         if (e.target === e.currentTarget && !lastMoved.current) setSelected(null);
       }}
       onDoubleClick={(e) => e.target === e.currentTarget && zoomBy(1.6)}
-      className="tree-ground fixed inset-0 cursor-grab touch-none overflow-hidden outline-none select-none active:cursor-grabbing"
+      className="fixed inset-0 cursor-grab touch-none overflow-clip outline-none select-none active:cursor-grabbing"
     >
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-clip">
+        <canvas ref={backdrop} className="absolute max-w-none will-change-transform" />
+        <div ref={lamp} className="lamp will-change-transform" />
+      </div>
       <div
         ref={world}
         data-intro=""
@@ -479,7 +507,7 @@ export function TreeCanvas({
       </div>
 
       <div className={`pointer-events-none absolute top-19 left-5 transition-opacity duration-300 md:left-7 ${person || link || timeOn ? "max-lg:opacity-0" : ""}`}>
-        <div className="relative isolate before:absolute before:-inset-3 before:-z-10 before:rounded-full before:bg-ground/90 before:blur-xl max-md:[animation:fade_700ms_4s_reverse_forwards]">
+        <div className="relative isolate before:absolute before:-inset-3 before:-z-10 before:rounded-full before:bg-ground/60 before:blur-xl max-md:[animation:fade_700ms_4s_reverse_forwards]">
         <h1 className="text-[26px] leading-tight font-semibold tracking-tight md:text-[32px]">{familyName}</h1>
         <p className="text-[15px] text-muted">
           {view === "everyone" ? "" : `${VIEWS.find((v) => v.id === view)!.label} of ${byId.get(focus)?.name ?? "someone"}, `}

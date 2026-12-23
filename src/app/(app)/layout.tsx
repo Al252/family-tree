@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { hasRole, mustConfirmEmail, requirePageAccount } from "@/server/auth";
+import { Ambient } from "@/components/Ambient";
 import { Avatar } from "@/components/Avatar";
-import { BellIcon, LogoMark, PlusIcon } from "@/components/icons";
+import { BellIcon, PlusIcon } from "@/components/icons";
+import { Logo, LogoMark } from "@/components/Logo";
 import { unreadCount } from "@/server/governance";
 import { NavLinks } from "@/components/NavLinks";
 import { Spotlight } from "@/components/Spotlight";
@@ -10,13 +12,18 @@ import { Spotlight } from "@/components/Spotlight";
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-col">
+      <Ambient fixed />
       <header
         style={{ viewTransitionName: "site-bar" }}
-        className="sticky top-0 z-20 flex h-16 items-center gap-2 bg-ground/72 px-3 backdrop-blur-2xl backdrop-saturate-150 md:gap-4 md:px-5"
+        className="sticky top-0 z-20 flex h-16 items-center gap-2 bg-ground/62 px-3 backdrop-blur-md backdrop-saturate-150 md:gap-4 md:px-5"
       >
-        <Link href="/tree" aria-label="Family Tree" className="press flex items-center gap-2.5 rounded-lg">
-          <LogoMark />
-          <span className="text-[17px] font-semibold tracking-tight max-lg:hidden">Family Tree</span>
+        <Link href="/tree" aria-label="Heritage" className="press flex items-center gap-2.5 rounded-lg">
+          <span className="lg:hidden">
+            <LogoMark size={34} />
+          </span>
+          <span className="max-lg:hidden">
+            <Logo />
+          </span>
         </Link>
         <div className="mx-auto hidden md:block lg:absolute lg:left-1/2 lg:-translate-x-1/2">
           <NavLinks variant="top" />

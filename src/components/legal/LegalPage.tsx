@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { LogoMark } from "@/components/icons";
+import { Logo } from "@/components/Logo";
 import { LEGAL, isDraft } from "@/lib/legal";
 import { LegalLinks } from "./LegalLinks";
 
@@ -7,8 +7,7 @@ export function LegalPage({ title, children }: { title: string; children: React.
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-4 py-8 md:p-10">
       <Link href="/" className="flex items-center gap-2.5">
-        <LogoMark />
-        <span className="text-xl font-semibold tracking-tight text-ink">Family Tree</span>
+        <Logo height={38} />
       </Link>
       {isDraft && (
         <p role="note" className="note">
@@ -32,11 +31,11 @@ export function Operator() {
     <p>
       {LEGAL.operator ? (
         <>
-          Family Tree is run by {LEGAL.operator}
+          Heritage is run by {LEGAL.operator}
           {LEGAL.country && <>, based in {LEGAL.country}</>}.
         </>
       ) : (
-        "Family Tree is a small site run by one person, in a pilot with a few families. Their name and country will be added here before this stops being a draft."
+        "Heritage is a small site run by one person, in a pilot with a few families. Their name and country will be added here before this stops being a draft."
       )}{" "}
       In this page, “we” means whoever runs the site.
     </p>

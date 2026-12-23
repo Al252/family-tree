@@ -28,7 +28,7 @@ export function emailSettings(env: Env = process.env) {
   const port = Number(env.SMTP_PORT) || 465;
   // Google shows app passwords in groups of four; the spaces are not part of it.
   const password = host === "smtp.gmail.com" ? pass.replace(/\s+/g, "") : pass;
-  return { host, port, user, password, from: env.EMAIL_FROM?.trim() || `Family Tree <${user}>` };
+  return { host, port, user, password, from: env.EMAIL_FROM?.trim() || `Heritage <${user}>` };
 }
 
 export function emailEnabled() {
@@ -48,7 +48,7 @@ export function renderEmail(e: Email, base = siteUrl()) {
   const text = [...e.paragraphs, ...(url ? [`${e.action!.label}: ${url}`] : []), ...(e.footer ? ["--", e.footer] : [])].join("\n\n");
   const html = `<!doctype html><html><body style="margin:0;padding:24px;background:#f4f6f2;font-family:Inter,Helvetica,Arial,sans-serif;color:#1d2420">
 <div style="max-width:480px;margin:0 auto;padding:28px;background:#ffffff;border:1px solid #e2e6df;border-radius:14px">
-<p style="margin:0 0 20px;font-size:18px;font-weight:600;color:#2f6b4f">Family Tree</p>
+<p style="margin:0 0 20px;font-family:Georgia,serif;font-size:22px;font-weight:600;color:#123c2b">Heritage</p>
 ${e.paragraphs.map((p) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.5">${esc(p)}</p>`).join("\n")}
 ${url ? `<p style="margin:22px 0"><a href="${esc(url)}" style="display:inline-block;padding:11px 18px;border-radius:10px;background:#2f6b4f;color:#ffffff;font-size:15px;font-weight:600;text-decoration:none">${esc(e.action!.label)}</a></p>
 <p style="margin:0 0 14px;font-size:12px;line-height:1.5;color:#66706a">Or open this link: <a href="${esc(url)}" style="color:#2f6b4f;word-break:break-all">${esc(url)}</a></p>` : ""}

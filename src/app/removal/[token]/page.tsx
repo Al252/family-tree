@@ -32,7 +32,7 @@ async function Content({ params }: { params: PageProps<"/removal/[token]">["para
   return (
     <>
       <h1 className="mb-2 text-[32px] leading-tight font-semibold tracking-tight">Confirm your request</h1>
-      <p className="mb-5 text-sm text-muted">Did you send a privacy request to Family Tree? If not, just close this page.</p>
+      <p className="mb-5 text-sm text-muted">Did you send a privacy request to Heritage? If not, just close this page.</p>
       <RunButton action={confirmPrivacyRequest.bind(null, token)} label="Yes, send my request" pendingLabel="Confirming…" className="btn-primary" />
     </>
   );

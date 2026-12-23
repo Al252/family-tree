@@ -6,7 +6,7 @@ import "./globals.css";
 const inter = Inter({ variable: "--font-inter", subsets: ["latin", "latin-ext"], axes: ["opsz"] });
 
 export const metadata: Metadata = {
-  title: { default: "Family Tree", template: "%s · Family Tree" },
+  title: { default: "Heritage", template: "%s · Heritage" },
   description: "A private family tree for your family’s people and photos.",
   manifest: "/manifest.webmanifest",
 };
@@ -14,8 +14,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f5f5f7" },
-    { media: "(prefers-color-scheme: dark)", color: "#000000" },
+    { media: "(prefers-color-scheme: light)", color: "#f4f4f3" },
+    { media: "(prefers-color-scheme: dark)", color: "#060807" },
   ],
 };
 

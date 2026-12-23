@@ -1,4 +1,4 @@
-# Family Tree
+# Heritage
 
 A web app where families build private trees: people, relationships, an interactive tree, photos, search, and GEDCOM import/export.
 
@@ -11,6 +11,7 @@ Built with Next.js 16 (App Router, TypeScript), PostgreSQL with Drizzle ORM, and
 - **Tree view**: everyone, ancestors, descendants and hourglass views, 1 to 10 generations. The camera (`src/lib/camera.ts`) follows the finger, keeps momentum and springs back at the edges; pinch, ctrl+scroll, the buttons or the keyboard zoom, and double-click refocuses. Zoomed out, names grow, then shorten, then leave only faces. Selecting someone lights up the people they come from and those who come from them. Big trees only draw what is near the screen.
 - **Move through time**: drag along the years, or press play, and people appear as they are born. Missing birth years are estimated from close relatives (`src/lib/lifetimes.ts`), only for this picture and never stored. Profiles have the same idea for one life: slide across it to see how old everyone was.
 - **Look**: light and dark follow the device. People without a photo show their initials on a tint chosen from their surname (`src/lib/tint.ts`), so nothing is stored. Movement stops for visitors who ask their device for reduced motion.
+- **Background**: growth rings behind the tree (`src/lib/rings.ts`) drift more slowly than the people and grow with the years, and a soft light trails the pointer. Soft light behind every signed-in page is `src/components/Ambient.tsx`, CSS only. Both stand still for visitors who ask for reduced motion.
 - **How are we related?**: pick two people and a light travels the line between them, with the relationship in words ("first cousin once removed").
 - **Search** (⌘K, Ctrl+K or `/`): finds people by name or by what they are to you ("grandmother"). On the tree it flies to them; elsewhere it opens their profile.
 - **Profiles and photos**: life events, family links, photo and PDF upload with thumbnails, profile photo.
@@ -72,7 +73,7 @@ Open http://localhost:3000. Create an account, start a family, then add people o
    | `SMTP_USER`, `SMTP_PASSWORD` | the account that sends email. For Gmail: the address, and an [app password](https://support.google.com/accounts/answer/185833) (needs 2-Step Verification) |
    | `SITE_ADMIN_EMAIL` | optional: the account that handles requests from the removal page; it must have confirmed that address |
    | `CRON_SECRET` | any long random string; lets Vercel start the daily run (reminders, unsent emails) |
-   | `SMTP_HOST`, `SMTP_PORT`, `EMAIL_FROM` | only for a provider other than Gmail, e.g. `smtp.resend.com`, `465`, `Family Tree <hello@your-domain>` |
+   | `SMTP_HOST`, `SMTP_PORT`, `EMAIL_FROM` | only for a provider other than Gmail, e.g. `smtp.resend.com`, `465`, `Heritage <hello@your-domain>` |
    | `APP_URL` | only if the site’s address isn’t the one Vercel gives it; used for links in emails |
 
 3. Deploy. The build runs the database migrations first (`npm run build` = migrate + `next build`), and the private photo bucket is created on the first upload.

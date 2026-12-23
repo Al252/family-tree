@@ -1,13 +1,9 @@
 import { LegalLinks } from "@/components/legal/LegalLinks";
-import { LogoMark } from "@/components/icons";
+import { Ambient } from "@/components/Ambient";
+import { Logo } from "@/components/Logo";
 import { AuthScene } from "./AuthScene";
 
-const Brand = () => (
-  <div className="flex items-center gap-2.5">
-    <LogoMark size={34} />
-    <span className="text-lg font-semibold tracking-tight">Family Tree</span>
-  </div>
-);
+const Brand = () => <Logo height={42} />;
 
 /**
  * The sign-in, sign-up and reset pages: the form, beside a small made-up family growing down the page.
@@ -32,7 +28,8 @@ export function AuthShell({ title, wide, plain, children }: { title?: string; wi
     );
   return (
     <main className="grid min-h-dvh lg:grid-cols-[1.15fr_1fr]">
-      <div className="tree-ground relative overflow-hidden max-lg:hidden">
+      <div className="relative isolate overflow-hidden max-lg:hidden">
+        <Ambient />
         <AuthScene />
         <div className="absolute top-8 left-9">
           <Brand />

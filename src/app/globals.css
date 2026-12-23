@@ -5,7 +5,7 @@
 }
 
 @theme {
-  --color-ground: #f5f5f7;
+  --color-ground: #f4f4f3;
   --color-surface: #ffffff;
   --color-raised: #ffffff;
   --color-fill: #ececef;
@@ -34,7 +34,7 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-ground: #000000;
+    --color-ground: #060807;
     --color-surface: #161618;
     --color-raised: #2a2a2d;
     --color-fill: #26262a;
@@ -57,11 +57,33 @@
 :root {
   color-scheme: light dark;
   --glass: color-mix(in srgb, var(--color-surface) 82%, transparent);
+  --logo-ink: #123c2b;
+  --logo-gold: #b98a35;
+  --halo: #ffffff;
+  --branch: #a3aba5;
+  --ring: rgb(255 255 255 / 0.035);
+  --ring-shade: rgb(52 78 60 / 0.018);
+  --ring-rim: rgb(255 255 255 / 0.75);
+  --lamp: rgb(255 255 255 / 0.5);
+  --glow-1: #b9dac5;
+  --glow-2: #f9dab8;
+  --glow-3: #bdd2ec;
   --lift: 0 0 0 0.5px rgb(0 0 0 / 0.08), 0 2px 6px rgb(0 0 0 / 0.05), 0 12px 32px rgb(0 0 0 / 0.1);
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --glass: color-mix(in srgb, #1f1f22 84%, transparent);
+    --logo-ink: #f6efdf;
+    --logo-gold: #dcb162;
+    --halo: #101512;
+    --branch: #5d6962;
+    --ring: rgb(150 215 180 / 0.008);
+    --ring-shade: rgb(0 0 0 / 0.09);
+    --ring-rim: rgb(170 225 195 / 0.1);
+    --lamp: rgb(110 220 165 / 0.09);
+    --glow-1: #0f4a34;
+    --glow-2: #35230f;
+    --glow-3: #16294d;
     --lift: 0 0 0 0.5px rgb(255 255 255 / 0.16), 0 12px 32px rgb(0 0 0 / 0.5);
   }
 }
@@ -103,7 +125,7 @@ h3 {
 /* Floating controls: see-through, so the tree carries on underneath. */
 @utility glass {
   background: var(--glass);
-  backdrop-filter: blur(28px) saturate(1.8);
+  backdrop-filter: blur(16px) saturate(1.8);
   box-shadow: var(--lift);
 }
 
@@ -229,21 +251,56 @@ body:has([data-sheet]) .tab-bar {
   50% { opacity: 0.45; }
 }
 
+/* ---- Light behind the pages: soft glows that wander very slowly, as one layer so it stays cheap to move ---- */
+
+.ambient {
+  background: var(--color-ground);
+}
+/* The fine grain on top keeps the long fades from showing steps. */
+.ambient i {
+  position: absolute;
+  inset: -14%;
+  will-change: transform;
+  animation: wander 44s ease-in-out infinite alternate;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='.045'/%3E%3C/svg%3E"),
+    radial-gradient(62vmax 58vmax at 12% 4%, var(--glow-1), transparent),
+    radial-gradient(56vmax 62vmax at 98% 32%, var(--glow-2), transparent),
+    radial-gradient(64vmax 46vmax at 48% 104%, var(--glow-3), transparent);
+}
+body[data-gliding] .ambient i {
+  animation-play-state: paused;
+}
+@keyframes wander {
+  from { transform: translate3d(-5%, -4%, 0) rotate(-3deg) scale(1.08); }
+  to { transform: translate3d(5%, 5%, 0) rotate(4deg) scale(1.2); }
+}
+
 /* ---- Tree ---- */
 
-.tree-ground {
-  background:
-    radial-gradient(90% 70% at 50% 0%, color-mix(in srgb, var(--color-surface) 90%, transparent), transparent),
-    var(--color-ground);
+/* The light that trails the pointer. */
+.lamp {
+  position: absolute;
+  top: -230px;
+  left: -230px;
+  width: 460px;
+  height: 460px;
+  background: radial-gradient(closest-side, var(--lamp), transparent);
 }
+@media (hover: none) {
+  .lamp {
+    display: none;
+  }
+}
+
 
 .node {
   transition: transform 720ms var(--ease-spring), opacity 380ms;
 }
 .node .face {
   transition: transform 460ms var(--ease-spring), opacity 420ms, filter 420ms, box-shadow 240ms;
-  background: var(--color-ground);
-  box-shadow: 0 0 0 4px var(--color-ground), 0 6px 18px rgb(0 0 0 / 0.14);
+  background: var(--halo);
+  box-shadow: 0 0 0 4px var(--halo), 0 6px 18px rgb(0 0 0 / 0.14);
 }
 .node .words {
   transition: opacity 260ms, transform 460ms var(--ease-spring);
@@ -258,7 +315,7 @@ body:has([data-sheet]) .tab-bar {
 }
 .node[data-on] .face {
   transform: scale(1.1);
-  box-shadow: 0 0 0 4px var(--color-ground), 0 0 0 7.5px var(--color-accent), 0 14px 34px rgb(0 0 0 / 0.24);
+  box-shadow: 0 0 0 4px var(--halo), 0 0 0 7.5px var(--color-accent), 0 14px 34px rgb(0 0 0 / 0.24);
 }
 /* Fading what is in the circle, not the circle, keeps the lines behind it out of sight. */
 .node .avatar,
@@ -274,11 +331,11 @@ body:has([data-sheet]) .tab-bar {
   max-width: 100%;
   margin-inline: auto;
   padding-inline: 8px;
-  background: var(--color-ground);
+  background: color-mix(in srgb, var(--color-ground) 88%, transparent);
   border-radius: 8px;
 }
 .node[data-dim] .face {
-  box-shadow: 0 0 0 4px var(--color-ground);
+  box-shadow: 0 0 0 4px var(--halo);
 }
 .node[data-dim] :is(.avatar, .words, .tag) {
   opacity: 0.24;
@@ -325,7 +382,7 @@ body:has([data-sheet]) .tab-bar {
 
 .line {
   fill: none;
-  stroke: var(--color-line-strong);
+  stroke: var(--branch);
   stroke-width: 2;
   transition: d 720ms var(--ease-out), opacity 380ms, stroke 300ms, stroke-width 300ms, stroke-dashoffset 700ms var(--ease-out);
   stroke-dasharray: 1;
