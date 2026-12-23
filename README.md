@@ -8,7 +8,10 @@ Built with Next.js 16 (App Router, TypeScript), PostgreSQL with Drizzle ORM, and
 
 - **People**: names (including birth surname and nickname), sex, fuzzy birth and death dates ("abt 1890", "bet 1850 and 1855") and places, notes, living/deceased.
 - **Relationships**: parents, partners, children and siblings, using a GEDCOM-style family (union) model, so remarriages, single parents and adopted/step children fit. Link someone new or someone already in the tree; unlink from a profile.
-- **Tree view**: ancestors, descendants and hourglass views, 1 to 10 generations, pan with drag or arrow keys, zoom with pinch, ctrl+scroll or the buttons, double-click to refocus. Works on phones, with a bottom sheet for the selected person.
+- **Tree view**: ancestors, descendants and hourglass views, 1 to 10 generations, pan with drag or arrow keys, zoom with pinch, ctrl+scroll or the buttons, double-click to refocus. Works on phones, with a bottom sheet for the selected person. The tree grows under a sky that follows the visitor's clock (or their choice), and big trees only draw what is near the screen.
+- **Birds**: everyone without a photo is drawn as a bird. It follows from their name alone (`src/lib/birds.ts`), so it is the same everywhere and nothing is stored. People who have died never wear hats or glasses. All movement stops for visitors who ask their device for reduced motion, and bird sounds are off until turned on.
+- **How are we related?**: pick two people and a bird flies the route between them, with the relationship in words ("first cousin once removed"). The same words appear on profiles for people linked to an account.
+- **Play**: an eight-question quiz made from the family's own tree. Nothing is saved.
 - **Profiles and photos**: life events, family links, photo and PDF upload with thumbnails, profile photo.
 - **Search**: fuzzy name search (handles misspellings) using Postgres trigrams.
 - **GEDCOM**: import 5.5.1 / 7.0 files with a preview, warnings and duplicate matching; export the whole tree as GEDCOM 5.5.1; full JSON backup.
@@ -85,9 +88,9 @@ Notes:
 src/
   app/            routes: (app)/tree, people, photos, import, settings; login; media and export handlers
   app/actions/    server actions (people, photos, GEDCOM, sign-in)
-  components/     UI, including tree/TreeCanvas.tsx (pan/zoom canvas and person panel)
+  components/     UI, including tree/TreeCanvas.tsx (pan/zoom, controls), TreeWorld.tsx (birds and branches), Sky.tsx; Bird.tsx, PageHero.tsx
   db/             Drizzle schema and client
-  lib/            pure logic: dates.ts, gedcom.ts, tree-layout.ts, session.ts
+  lib/            pure logic: dates.ts, gedcom.ts, tree-layout.ts, kinship.ts, quiz.ts, birds.ts, session.ts
   server/         server-only data access, relationship linking, storage, export
 drizzle/          SQL migrations
 tests/            Vitest unit tests
@@ -95,4 +98,4 @@ tests/            Vitest unit tests
 
 ## Roadmap
 
-Next phases from the blueprint: stories and photo tagging; a per-person timeline; the "How are we related?" finder; sources and citations; a printable chart.
+Next phases from the blueprint: stories and photo tagging; a per-person timeline; sources and citations; a printable chart.

@@ -2,34 +2,9 @@
 
 import { useActionState, useState } from "react";
 import type { FormState } from "@/app/actions/people";
-
-export interface PersonFormValues {
-  givenName: string;
-  surname: string;
-  birthSurname: string;
-  nickname: string;
-  sex: "male" | "female" | "unknown";
-  living: "auto" | "yes" | "no";
-  birthDate: string;
-  birthPlace: string;
-  deathDate: string;
-  deathPlace: string;
-  notes: string;
-}
-
-export const EMPTY_PERSON: PersonFormValues = {
-  givenName: "",
-  surname: "",
-  birthSurname: "",
-  nickname: "",
-  sex: "unknown",
-  living: "auto",
-  birthDate: "",
-  birthPlace: "",
-  deathDate: "",
-  deathPlace: "",
-  notes: "",
-};
+import { Bird } from "@/components/Bird";
+import type { PersonFormValues } from "@/lib/person-form";
+import { SPECIES_NAMES, birdFor } from "@/lib/birds";
 
 interface Props {
   action: (prev: FormState, fd: FormData) => Promise<FormState>;
@@ -50,8 +25,33 @@ export function PersonForm({ action, initial, submitLabel, hidden, existing, fam
   const [mode, setMode] = useState<"new" | "existing">("new");
   const [deceased, setDeceased] = useState(initial.living === "no" || !!initial.deathDate || !!initial.deathPlace);
 
+  const [name, setName] = useState([initial.givenName, initial.surname]);
+  const [pick, setPick] = useState("");
+  const picked = mode === "existing" ? existing?.find((p) => p.id === pick) : undefined;
+  const full = picked?.name ?? (mode === "existing" ? "" : name.map((n) => n.trim()).filter(Boolean).join(" "));
+  const look = birdFor(full);
+
   return (
     <form action={formAction} className="flex flex-col gap-6">
+      {/* The bird this name brings, changing as it is typed. */}
+      <div className="-mt-16 flex items-end gap-4" aria-hidden="true">
+        <span className="relative flex h-36 w-36 shrink-0 items-end justify-center rounded-[36px] pb-3 transition-colors duration-500" style={{ background: full ? look.field : "var(--color-line)" }}>
+          {full ? (
+            <span key={look.species + look.body} className="blinks">
+              <span className="hops block origin-bottom">
+                <Bird name={full} size={112} plain={deceased} />
+              </span>
+            </span>
+          ) : (
+            <svg viewBox="0 0 90 110" width="78">
+              <path d="M45 4C64 4 84 38 84 66C84 92 68 106 45 106S6 92 6 66C6 38 26 4 45 4Z" fill="#fff" />
+              <path d="M45 106C22 106 6 92 6 66C6 38 26 4 45 4C32 20 24 44 24 66C24 88 32 100 45 106Z" fill="var(--color-ground)" />
+              <circle cx="54" cy="36" r="5" fill="var(--color-line-strong)" /><circle cx="38" cy="60" r="4" fill="var(--color-line-strong)" /><circle cx="62" cy="74" r="6" fill="var(--color-line-strong)" />
+            </svg>
+          )}
+        </span>
+        <p className="pb-2 text-[15px] font-bold text-muted">{full ? `Say hello to a ${SPECIES_NAMES[look.species]}` : "Who’s in the egg? Type a name."}</p>
+      </div>
       {hidden && Object.entries(hidden).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
 
       {state.error && (
@@ -94,7 +94,7 @@ export function PersonForm({ action, initial, submitLabel, hidden, existing, fam
           <label htmlFor="existingId" className="label">
             Person
           </label>
-          <select id="existingId" name="existingId" className="field" required>
+          <select id="existingId" name="existingId" className="field" required value={pick} onChange={(e) => setPick(e.target.value)}>
             <option value="">Choose a person…</option>
             {existing.map((p) => (
               <option key={p.id} value={p.id}>
@@ -111,13 +111,13 @@ export function PersonForm({ action, initial, submitLabel, hidden, existing, fam
               <label htmlFor="givenName" className="label">
                 First and middle names
               </label>
-              <input id="givenName" name="givenName" defaultValue={initial.givenName} className="field" autoComplete="off" autoFocus />
+              <input id="givenName" name="givenName" defaultValue={initial.givenName} onChange={(e) => setName([e.target.value, name[1]])} className="field" autoComplete="off" autoFocus />
             </div>
             <div>
               <label htmlFor="surname" className="label">
                 Surname
               </label>
-              <input id="surname" name="surname" defaultValue={initial.surname} className="field" autoComplete="off" />
+              <input id="surname" name="surname" defaultValue={initial.surname} onChange={(e) => setName([name[0], e.target.value])} className="field" autoComplete="off" />
             </div>
             <div>
               <label htmlFor="birthSurname" className="label">

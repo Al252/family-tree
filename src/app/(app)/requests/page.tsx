@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { HoppingBird, PageHero } from "@/components/PageHero";
 import { notFound } from "next/navigation";
 import { MatchActions, ReplyForm } from "@/components/privacy/AnswerForms";
 import type { PrivacyRequest } from "@/db/schema";
@@ -10,8 +11,18 @@ import { dueDate, findMatches, listRequests } from "@/server/privacy-requests";
 export const metadata = { title: "Privacy requests" };
 
 const fmt = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-const KIND: Record<string, string> = { remove: "Remove", correct: "Correct details of", copy: "Send a copy about", other: "Question about" };
-const ABOUT: Record<string, string> = { self: "themselves", child: "their child", other: "someone else, with permission", died: "someone who has died" };
+const KIND: Record<string, string> = {
+  remove: "Remove",
+  correct: "Correct details of",
+  copy: "Send a copy about",
+  other: "Question about",
+};
+const ABOUT: Record<string, string> = {
+  self: "themselves",
+  child: "their child",
+  other: "someone else, with permission",
+  died: "someone who has died",
+};
 
 async function OpenRequest({ r }: { r: PrivacyRequest }) {
   const matches = await findMatches(r);
@@ -19,7 +30,7 @@ async function OpenRequest({ r }: { r: PrivacyRequest }) {
     <li className="card flex flex-col gap-5 p-6">
       <div>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-lg font-semibold">
+          <h2 className="font-display text-[22px] leading-tight">
             {KIND[r.kind]} {r.personName}
           </h2>
           <span className="text-sm text-muted">Answer by {fmt(dueDate(r))}</span>
@@ -89,12 +100,15 @@ async function Content() {
       )}
       {closed.length > 0 && (
         <section className="card p-6">
-          <h2 className="text-lg font-semibold">Answered</h2>
+          <h2 className="font-display text-[22px] leading-tight">Answered</h2>
           <ul className="mt-2 divide-y divide-line text-sm">
             {closed.map((r) => (
               <li key={r.id} className="py-3">
                 <p>
-                  {KIND[r.kind]} {r.personName} <span className="text-muted">· {r.requesterName} · {fmt(r.closedAt!)}</span>
+                  {KIND[r.kind]} {r.personName}{" "}
+                  <span className="text-muted">
+                    · {r.requesterName} · {fmt(r.closedAt!)}
+                  </span>
                 </p>
                 <p className="mt-1 text-xs whitespace-pre-line text-muted">{r.reply}</p>
               </li>
@@ -108,12 +122,15 @@ async function Content() {
 
 export default function RequestsPage() {
   return (
-    <main className="mx-auto w-full max-w-3xl p-4 md:p-8">
-      <h1 className="font-display text-2xl font-semibold md:text-[28px]">Privacy requests</h1>
-      <p className="mt-1 text-sm text-muted">From the public removal page. They can concern any family on this site.</p>
-      <Suspense fallback={<p className="mt-6 text-muted">Loading…</p>}>
-        <Content />
-      </Suspense>
+    <main>
+      <PageHero title="Privacy requests" field="sky" birds={["Quiet reader", "Careful keeper", "Listener"]}>
+        <p>From the public removal page. They can concern any family on this site.</p>
+      </PageHero>
+      <div className="mx-auto w-full max-w-3xl px-4 pt-2 pb-10 md:px-8">
+        <Suspense fallback={<HoppingBird />}>
+          <Content />
+        </Suspense>
+      </div>
     </main>
   );
 }

@@ -36,7 +36,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/signup">["s
     if (!row)
       return (
         <>
-          <h1 className="mb-2 font-display text-2xl font-semibold">Invite link expired</h1>
+          <h1 className="mb-2 font-display text-2xl">Invite link expired</h1>
           <p className="text-sm text-muted">This link has expired or was already used. Ask the person who sent it for a new one.</p>
           <Link href={me ? "/join" : "/login"} className="btn-secondary mt-6">
             {me ? "Find your family" : "Sign in"}
@@ -47,7 +47,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/signup">["s
     if (me)
       return (
         <>
-          <h1 className="mb-2 font-display text-2xl font-semibold">Join {row.family}</h1>
+          <h1 className="mb-2 font-display text-2xl">Join {row.family}</h1>
           <p className="mb-5 text-sm text-muted">
             You’ve been invited as {role}. You’re signed in as {me.name}.
           </p>
@@ -56,7 +56,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/signup">["s
       );
     return (
       <>
-        <h1 className="mb-2 font-display text-2xl font-semibold">Join {row.family}</h1>
+        <h1 className="mb-2 font-display text-2xl">Join {row.family}</h1>
         <p className="mb-5 text-sm text-muted">You’ve been invited as {role}.</p>
         <SignupForm next={next} invite={invite} />
         <p className="mt-6 text-sm text-muted">
@@ -69,7 +69,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/signup">["s
   if (me) redirect(next);
   return (
     <>
-      <h1 className="mb-2 font-display text-2xl font-semibold">Create your account</h1>
+      <h1 className="mb-2 font-display text-2xl">Create your account</h1>
       <p className="mb-5 text-sm text-muted">Next, you’ll find your family by surname or start a new one.</p>
       <SignupForm next={next} invite={null} />
       <p className="mt-6 text-sm text-muted">

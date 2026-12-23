@@ -1,9 +1,11 @@
 import { Suspense } from "react";
+import { HoppingBird } from "@/components/PageHero";
 import { ViewOnlyNotice } from "@/components/account/ViewOnly";
 import { hasRole, requirePageUser } from "@/server/auth";
 import { notFound } from "next/navigation";
 import { createPerson } from "@/app/actions/people";
-import { EMPTY_PERSON, PersonForm } from "@/components/people/PersonForm";
+import { PersonForm } from "@/components/people/PersonForm";
+import { EMPTY_PERSON } from "@/lib/person-form";
 import { FamilyGraph } from "@/lib/tree-layout";
 import { RELATIONS, type Relation } from "@/server/relations";
 import { getTree, loadGraph } from "@/server/tree";
@@ -62,8 +64,8 @@ async function NewPersonContent({ searchParams }: { searchParams: PageProps<"/pe
 
   return (
     <>
-      <h1 className="font-display text-2xl font-semibold md:text-[28px]">{title}</h1>
-      <div className="card mt-6 p-5 md:p-8">
+      <h1 className="font-display text-[32px] leading-tight text-balance md:text-[40px]">{title}</h1>
+      <div className="card mt-20 px-5 pb-6 md:px-8 md:pb-8">
         <PersonForm
           action={createPerson}
           initial={initial}
@@ -89,7 +91,7 @@ async function NewPersonContent({ searchParams }: { searchParams: PageProps<"/pe
 export default function NewPersonPage(props: PageProps<"/people/new">) {
   return (
     <main className="mx-auto w-full max-w-3xl p-4 md:p-8">
-      <Suspense fallback={<p className="text-muted">Loading…</p>}>
+      <Suspense fallback={<HoppingBird />}>
         <NewPersonContent searchParams={props.searchParams} />
       </Suspense>
     </main>

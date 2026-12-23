@@ -1,11 +1,14 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { HoppingBird } from "@/components/PageHero";
+import { PageHero } from "@/components/PageHero";
 import { connection } from "next/server";
 import { asc, eq, and, isNull, gt } from "drizzle-orm";
 import { logout, logoutEverywhere } from "@/app/actions/auth";
 import { changeRole, removeMember, revokeInvite } from "@/app/actions/members";
 import { PasswordForm, ProfileForm } from "@/components/account/AccountForms";
 import { InviteForm, ResetLinkButton, RoleSelect } from "@/components/account/MemberControls";
+import { Avatar } from "@/components/Avatar";
 import { ConfirmButton } from "@/components/people/ConfirmButton";
 import { db, schema } from "@/db";
 import { DeleteAccountForm, EmailNoticesForm, ResendButton, TestEmailButton } from "@/components/account/EmailForms";
@@ -33,8 +36,10 @@ async function TreeSettings() {
   return (
     <section className="card flex flex-col gap-4 p-6">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold">Family</h2>
-        <span className="text-sm text-muted">{n} {n === 1 ? "person" : "people"}</span>
+        <h2 className="font-display text-[22px] leading-tight">Family</h2>
+        <span className="text-sm text-muted">
+          {n} {n === 1 ? "person" : "people"}
+        </span>
       </div>
       <FamilyForm name={tree.name} surname={tree.surname ?? ""} origin={tree.origin ?? ""} canEdit={canEdit} />
       <p className="text-xs text-muted">
@@ -47,30 +52,38 @@ async function TreeSettings() {
 
 export default function SettingsPage() {
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-4 md:p-8">
-      <h1 className="font-display text-2xl font-semibold md:text-[28px]">Settings</h1>
-      <Suspense fallback={<section className="card p-6 text-sm text-muted">Loading your account…</section>}>
-        <AccountSettings />
-      </Suspense>
-      <Suspense fallback={<p className="text-muted">Loading…</p>}>
-        <TreeSettings />
-      </Suspense>
-      <Suspense fallback={<section className="card p-6 text-sm text-muted">Checking photo storage…</section>}>
-        <StorageSettings />
-      </Suspense>
-      <Suspense fallback={null}>
-        <EmailSettings />
-      </Suspense>
-      <Suspense fallback={null}>
-        <PrivacyRequests />
-      </Suspense>
-      <Suspense fallback={null}>
-        <MembersSettings />
-      </Suspense>
-      <Suspense fallback={null}>
-        <DeleteAccount />
-      </Suspense>
-      <LegalLinks />
+    <main>
+      <PageHero title="Settings" field="lilac" birds={["Tinker", "Spanner", "Cog"]} />
+      <div className="mx-auto w-full max-w-3xl px-4 pt-2 pb-10 md:px-8 flex flex-col gap-6">
+        <Suspense fallback={<section className="card p-6 text-sm text-muted">Loading your account…</section>}>
+          <AccountSettings />
+        </Suspense>
+        <Suspense fallback={<HoppingBird />}>
+          <TreeSettings />
+        </Suspense>
+        <Suspense fallback={<section className="card p-6 text-sm text-muted">Checking photo storage…</section>}>
+          <StorageSettings />
+        </Suspense>
+        <Suspense fallback={null}>
+          <EmailSettings />
+        </Suspense>
+        <Suspense fallback={null}>
+          <PrivacyRequests />
+        </Suspense>
+        <Suspense fallback={null}>
+          <MembersSettings />
+        </Suspense>
+        <Suspense fallback={null}>
+          <DeleteAccount />
+        </Suspense>
+        <section className="card flex flex-wrap items-center justify-between gap-3 p-6 md:hidden">
+          <h2 className="font-display text-[22px] leading-tight">Import or export the tree</h2>
+          <Link href="/import" className="btn-secondary">
+            Open
+          </Link>
+        </section>
+        <LegalLinks />
+      </div>
     </main>
   );
 }
@@ -83,10 +96,8 @@ async function StorageSettings() {
   return (
     <section className="card p-6">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold">Photo storage</h2>
-        <span
-          className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${r.ok ? "bg-accent/10 text-accent" : "bg-red-50 text-red-700"}`}
-        >
+        <h2 className="font-display text-[22px] leading-tight">Photo storage</h2>
+        <span className={`chip ${r.ok ? "bg-accent-soft text-accent-strong" : "bg-danger-soft text-danger"}`}>
           {r.ok ? "Working" : "Not working"}
         </span>
       </div>
@@ -112,14 +123,16 @@ async function EmailSettings() {
   return (
     <section className="card p-6">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold">Email</h2>
-        <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${s && daily ? "bg-accent/10 text-accent" : "bg-red-50 text-red-700"}`}>
+        <h2 className="font-display text-[22px] leading-tight">Email</h2>
+        <span className={`chip ${s && daily ? "bg-accent-soft text-accent-strong" : "bg-danger-soft text-danger"}`}>
           {!s ? "Not set up" : daily ? "Set up" : "Reminders off"}
         </span>
       </div>
       {s ? (
         <>
-          <p className="mt-2 mb-4 text-sm text-muted">Sent through {s.host} as {s.from}.</p>
+          <p className="mt-2 mb-4 text-sm text-muted">
+            Sent through {s.host} as {s.from}.
+          </p>
           <TestEmailButton />
         </>
       ) : (
@@ -142,8 +155,10 @@ async function PrivacyRequests() {
   return (
     <section className="card flex flex-wrap items-center justify-between gap-3 p-6">
       <div>
-        <h2 className="text-lg font-semibold">Privacy requests</h2>
-        <p className="mt-1 text-sm text-muted">{n ? `${n} waiting for you` : "None waiting"}. People send these from the removal page, for any family on this site.</p>
+        <h2 className="font-display text-[22px] leading-tight">Privacy requests</h2>
+        <p className="mt-1 text-sm text-muted">
+          {n ? `${n} waiting for you` : "None waiting"}. People send these from the removal page, for any family on this site.
+        </p>
       </div>
       <Link href="/requests" className="btn-secondary">
         Open
@@ -157,7 +172,7 @@ async function DeleteAccount() {
   const plan = await deletionPlan(me.id);
   return (
     <section className="card p-6">
-      <h2 className="mb-1 text-lg font-semibold">Delete your account</h2>
+      <h2 className="mb-1 font-display text-[22px] leading-tight">Delete your account</h2>
       <DeleteAccountForm plan={plan} />
     </section>
   );
@@ -170,9 +185,9 @@ async function AccountSettings() {
   return (
     <section className="card flex flex-col gap-6 p-6">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold">Your account</h2>
+        <h2 className="font-display text-[22px] leading-tight">Your account</h2>
         {me.role && (
-          <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-xs font-medium text-accent-strong" title={ROLE_HINTS[me.role]}>
+          <span className="chip bg-accent-soft text-accent-strong" title={ROLE_HINTS[me.role]}>
             {ROLE_LABELS[me.role]}
           </span>
         )}
@@ -191,7 +206,13 @@ async function AccountSettings() {
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5 text-sm">
         <span>
           <span className="font-semibold">You on the tree: </span>
-          {!me.treeId ? <span className="text-muted">you’re not in a family yet</span> : me.personId ? "linked" : <span className="text-muted">not linked yet</span>}
+          {!me.treeId ? (
+            <span className="text-muted">you’re not in a family yet</span>
+          ) : me.personId ? (
+            "linked"
+          ) : (
+            <span className="text-muted">not linked yet</span>
+          )}
         </span>
         <div className="flex gap-2">
           {me.treeId && (
@@ -229,11 +250,12 @@ async function MembersSettings() {
   if (!hasRole(me, "owner")) {
     return (
       <section className="card p-6">
-        <h2 className="text-lg font-semibold">Family members</h2>
+        <h2 className="font-display text-[22px] leading-tight">Family members</h2>
         <ul className="mt-3 flex flex-col divide-y divide-line">
           {members.map((m) => (
             <li key={m.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-              <span className="font-medium">{m.name}</span>
+              <Avatar name={m.name} />
+              <span className="flex-1 font-medium">{m.name}</span>
               <span className="text-muted">{ROLE_LABELS[m.role]}</span>
             </li>
           ))}
@@ -246,7 +268,14 @@ async function MembersSettings() {
   const invites = await db
     .select()
     .from(accountTokens)
-    .where(and(eq(accountTokens.kind, "invite"), eq(accountTokens.treeId, me.treeId), isNull(accountTokens.usedAt), gt(accountTokens.expiresAt, new Date())))
+    .where(
+      and(
+        eq(accountTokens.kind, "invite"),
+        eq(accountTokens.treeId, me.treeId),
+        isNull(accountTokens.usedAt),
+        gt(accountTokens.expiresAt, new Date()),
+      ),
+    )
     .orderBy(asc(accountTokens.createdAt));
   const owners = members.filter((m) => m.role === "owner").length;
   const fmt = (d: Date | null) => (d ? d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "never");
@@ -254,7 +283,7 @@ async function MembersSettings() {
   return (
     <section className="card flex flex-col gap-5 p-6">
       <div>
-        <h2 className="text-lg font-semibold">Family members</h2>
+        <h2 className="font-display text-[22px] leading-tight">Family members</h2>
         <p className="mt-1 text-sm text-muted">
           Owners manage access, editors can add and change people and photos, viewers can only look.
         </p>
@@ -263,8 +292,9 @@ async function MembersSettings() {
         {members.map((m) => {
           const lastOwner = m.role === "owner" && owners === 1;
           return (
-            <li key={m.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between">
-              <div className="min-w-0">
+            <li key={m.id} className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start sm:justify-between">
+              <Avatar name={m.name} size={48} />
+              <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold">
                   {m.name}
                   {m.id === me.id && <span className="font-normal text-muted"> (you)</span>}
@@ -308,13 +338,18 @@ async function MembersSettings() {
                 <span>
                   {i.note ?? "Invite"} · {ROLE_LABELS[i.role ?? "viewer"]} · <span className="text-muted">expires {fmt(i.expiresAt)}</span>
                 </span>
-                <ConfirmButton action={revokeInvite.bind(null, i.id)} label="Cancel" className="text-xs text-muted hover:text-danger hover:underline" prompt="Cancel link?" confirmLabel="Cancel it" />
+                <ConfirmButton
+                  action={revokeInvite.bind(null, i.id)}
+                  label="Cancel"
+                  className="text-xs text-muted hover:text-danger hover:underline"
+                  prompt="Cancel link?"
+                  confirmLabel="Cancel it"
+                />
               </li>
             ))}
           </ul>
         </div>
       )}
-
     </section>
   );
 }

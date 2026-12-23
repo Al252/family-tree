@@ -8,7 +8,7 @@ export function ResendButton() {
   const [state, action, pending] = useActionState(resendConfirmation, {});
   return (
     <form action={action} className="flex flex-wrap items-center gap-3">
-      <button className="btn-secondary h-9 px-3 text-sm" disabled={pending}>
+      <button className="btn-secondary h-10 px-4" disabled={pending}>
         {pending ? "Sending…" : "Send the link again"}
       </button>
       <FormMessage state={state} />
@@ -21,7 +21,7 @@ export function ConfirmEmailPanel({ email }: { email: string }) {
   const [state, action, pending] = useActionState(correctEmail, {});
   return (
     <section className="card p-6">
-      <h2 className="text-lg font-semibold">Confirm your email address</h2>
+      <h2 className="font-display text-[22px] leading-tight">Confirm your email address</h2>
       <p className="mt-1 mb-4 text-sm text-muted">
         We sent a link to <span className="font-semibold text-ink">{email}</span>. Open it, then come back here to find your family or start a new
         one. If it hasn’t arrived in a few minutes, check your spam folder.

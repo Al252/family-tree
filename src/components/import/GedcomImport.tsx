@@ -26,7 +26,7 @@ export function GedcomImport() {
   if (result?.ok && result.imported) {
     return (
       <div className="card p-6">
-        <h2 className="text-lg font-semibold">Import finished</h2>
+        <h2 className="font-display text-[22px] leading-tight">Import finished</h2>
         <p className="mt-2 text-sm text-ink-2">
           Added {result.imported.people} people and {result.imported.families} families
           {result.imported.merged ? `, and matched ${result.imported.merged} people who were already in the tree` : ""}.
@@ -52,7 +52,7 @@ export function GedcomImport() {
           type="file"
           accept=".ged,.gedcom,text/plain"
           onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-          className="text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-accent-soft file:px-3 file:py-2 file:font-semibold file:text-accent-strong"
+          className="w-full min-w-0 text-sm file:mr-3 file:cursor-pointer file:rounded-xl file:border-0 file:bg-accent-soft file:px-4 file:py-2.5 file:font-extrabold file:text-accent-strong"
         />
         <div>
           <button className="btn-secondary" disabled={!file || previewing}>
@@ -68,7 +68,7 @@ export function GedcomImport() {
 
       {preview?.ok && (
         <form action={withFile(importAction)} className="card flex flex-col gap-4 p-6">
-          <h2 className="text-lg font-semibold">2. Review and import</h2>
+          <h2 className="font-display text-[22px] leading-tight">2. Review and import</h2>
           <dl className="grid grid-cols-3 gap-3 text-center">
             {[
               ["People", preview.people],

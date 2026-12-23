@@ -1,47 +1,37 @@
 /* eslint-disable @next/next/no-img-element */
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]!.toUpperCase())
-    .join("") || "?";
+import { birdFor } from "@/lib/birds";
+import { Bird } from "./Bird";
 
+/** Someone's photo in a round frame, or their bird. */
 export function Avatar({
   name,
   photoUrl,
-  size = 36,
-  tone = "green",
+  size = 40,
+  living = true,
+  className = "",
 }: {
   name: string;
   photoUrl?: string | null;
   size?: number;
-  tone?: "green" | "warm" | "solid";
+  living?: boolean;
+  className?: string;
 }) {
-  const tones = {
-    green: "bg-accent-tint text-accent-strong",
-    warm: "bg-warm text-warm-ink",
-    solid: "bg-accent text-white",
-  };
-  if (photoUrl) {
-    return (
-      <img
-        src={photoUrl}
-        alt=""
-        width={size}
-        height={size}
-        className="shrink-0 rounded-full object-cover"
-        style={{ width: size, height: size }}
-      />
-    );
-  }
+  const look = birdFor(name);
+  const ring = size >= 60 ? 4 : 2;
   return (
     <span
       aria-hidden="true"
-      className={`flex shrink-0 items-center justify-center rounded-full font-semibold ${tones[tone]}`}
-      style={{ width: size, height: size, fontSize: Math.round(size * 0.36) }}
+      className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-full ${className}`}
+      style={{ width: size, height: size, background: look.field, boxShadow: photoUrl ? `0 0 0 ${ring}px ${look.field}` : undefined }}
     >
-      {initials(name)}
+      {photoUrl ? (
+        <img src={photoUrl} alt="" width={size} height={size} className="h-full w-full object-cover" />
+      ) : (
+        // Sits a little low, so the frame crops the feet and the face fills it.
+        <span className="absolute" style={{ width: size * 0.86, height: size * 0.86, top: size * 0.19 }}>
+          <Bird name={name} size="100%" plain={!living} />
+        </span>
+      )}
     </span>
   );
 }

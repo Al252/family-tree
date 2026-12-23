@@ -2,6 +2,9 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { switchFamily } from "@/app/actions/join";
 import { RunButton } from "@/components/family/RunButton";
+import { Bird } from "@/components/Bird";
+import { HoppingBird } from "@/components/PageHero";
+import { Sky } from "@/components/tree/Sky";
 import { TreeCanvas } from "@/components/tree/TreeCanvas";
 import { FamilyGraph, type TreeView } from "@/lib/tree-layout";
 import { hasRole, requirePageUser } from "@/server/auth";
@@ -16,10 +19,11 @@ async function TreeContent({ searchParams }: { searchParams: PageProps<"/tree">[
   const sp = await searchParams;
   const tree = await getTree();
   const data = await loadGraph(tree.id);
-  const canEdit = hasRole(await requirePageUser(), "editor");
+  const me = await requirePageUser();
+  const canEdit = hasRole(me, "editor");
 
   if (!data.people.length) {
-    const others = (await myFamilies((await requirePageUser()).id)).filter((f) => f.people);
+    const others = (await myFamilies(me.id)).filter((f) => f.people);
     return <EmptyTree canEdit={canEdit} name={tree.name} others={others.map((f) => ({ id: f.tree.id, name: f.tree.name, people: f.people! }))} />;
   }
 
@@ -35,6 +39,7 @@ async function TreeContent({ searchParams }: { searchParams: PageProps<"/tree">[
   const asked = one(sp.view) as TreeView;
   const view: TreeView = VIEWS.includes(asked) ? (asked === "everyone" || focus ? asked : "everyone") : focus ? "hourglass" : "everyone";
   const selected = one(sp.selected);
+  const added = one(sp.new);
   const gen = Math.min(10, Math.max(1, Number(one(sp.gen)) || 3));
 
   return (
@@ -47,6 +52,9 @@ async function TreeContent({ searchParams }: { searchParams: PageProps<"/tree">[
       initialSelected={selected && ids.has(selected) ? selected : null}
       initialDepth={gen}
       defaultFocus={defaultFocus}
+      familyName={tree.name}
+      meId={me.personId}
+      hatching={added && ids.has(added) ? added : null}
       canEdit={canEdit}
     />
   );
@@ -54,7 +62,10 @@ async function TreeContent({ searchParams }: { searchParams: PageProps<"/tree">[
 
 function EmptyTree({ canEdit, name, others }: { canEdit: boolean; name: string; others: { id: string; name: string; people: number }[] }) {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6">
+    <div className="relative isolate flex flex-1 flex-col items-center justify-center gap-4 p-5">
+      <div className="absolute inset-0 -z-10">
+        <Sky time="day" />
+      </div>
       {others.length > 0 && (
         <div className="card w-full max-w-lg border-accent/40 p-6">
           <h2 className="font-semibold">Looking for another family?</h2>
@@ -66,34 +77,37 @@ function EmptyTree({ canEdit, name, others }: { canEdit: boolean; name: string; 
                   <span className="font-semibold">{f.name}</span>
                   <span className="text-muted"> · {f.people} {f.people === 1 ? "person" : "people"}</span>
                 </span>
-                <RunButton action={switchFamily.bind(null, f.id)} label="Open" className="btn-secondary h-9 px-3 text-sm" />
+                <RunButton action={switchFamily.bind(null, f.id)} label="Open" className="btn-secondary h-10 px-4" />
               </li>
             ))}
           </ul>
         </div>
       )}
-      <div className="card max-w-lg p-8 text-center">
+      <div className="pop-in relative mt-16 max-w-lg rounded-[36px] bg-white p-7 pt-16 text-center md:p-10 md:pt-20">
+        <span className="blinks absolute -top-16 left-1/2 flex -translate-x-1/2 items-end">
+          <Bird name="First egg of the nest" size={128} />
+        </span>
         {!canEdit ? (
           <>
-            <h1 className="font-display text-3xl font-semibold">No one here yet</h1>
+            <h1 className="font-display text-3xl md:text-4xl">No one here yet</h1>
             <p className="mt-3 text-muted">The tree is empty. Once an editor adds people, they’ll appear here.</p>
           </>
         ) : (
-        <>
-        <h1 className="font-display text-3xl font-semibold">Start your family tree</h1>
-        <p className="mt-3 text-muted">
-          Begin with yourself and add parents, partners and children from there, or bring in a GEDCOM file exported from
-          Ancestry, MyHeritage, FamilySearch or another program.
-        </p>
-        <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
-          <Link href="/people/new" className="btn-primary">
-            Start with yourself
-          </Link>
-          <Link href="/import" className="btn-secondary">
-            Import a GEDCOM file
-          </Link>
-        </div>
-        </>
+          <>
+            <h1 className="font-display text-3xl md:text-4xl">Hatch your family tree</h1>
+            <p className="mt-3 text-muted">
+              Everyone you add gets a bird, until you give them a photo. Begin with yourself and add parents, partners and
+              children from there, or bring in a GEDCOM file from Ancestry, MyHeritage, FamilySearch or another program.
+            </p>
+            <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
+              <Link href="/people/new" className="btn-primary">
+                Start with yourself
+              </Link>
+              <Link href="/import" className="btn-secondary">
+                Import a GEDCOM file
+              </Link>
+            </div>
+          </>
         )}
       </div>
     </div>
@@ -102,7 +116,7 @@ function EmptyTree({ canEdit, name, others }: { canEdit: boolean; name: string; 
 
 export default function TreePage(props: PageProps<"/tree">) {
   return (
-    <Suspense fallback={<div className="p-6 text-muted">Loading tree…</div>}>
+    <Suspense fallback={<div className="flex flex-1 items-center justify-center bg-[#93d8ff]"><HoppingBird label="Waking the birds…" /></div>}>
       <TreeContent searchParams={props.searchParams} />
     </Suspense>
   );

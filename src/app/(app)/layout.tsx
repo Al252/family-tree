@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { hasRole, mustConfirmEmail, requirePageAccount } from "@/server/auth";
+import { Avatar } from "@/components/Avatar";
 import { BellIcon, LogoMark, SearchIcon } from "@/components/icons";
 import { unreadCount } from "@/server/governance";
 import { NavLinks } from "@/components/NavLinks";
@@ -8,12 +9,12 @@ import { NavLinks } from "@/components/NavLinks";
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-col">
-      <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-line bg-surface px-4 py-3 md:gap-4 md:px-6">
-        <Link href="/tree" className="flex items-center gap-2.5 text-accent">
+      <header className="sticky top-0 z-20 flex items-center gap-2.5 bg-forest px-3 py-2.5 md:gap-5 md:px-5">
+        <Link href="/tree" aria-label="Family Tree" className="flex items-center gap-2.5 transition-transform duration-300 ease-spring hover:scale-105 md:w-[196px]">
           <LogoMark />
-          <span className="hidden font-display text-xl font-semibold text-ink sm:inline">Family Tree</span>
+          <span className="hidden font-display text-[22px] text-white sm:inline">Family Tree</span>
         </Link>
-        <form action="/people" role="search" className="flex h-10 max-w-[520px] flex-1 items-center gap-2 rounded-[10px] border border-line-strong bg-[#f8f9f7] px-3">
+        <form action="/people" role="search" className="flex h-11 max-w-[520px] min-w-0 flex-1 items-center gap-2.5 rounded-full bg-white px-4 focus-within:ring-4 focus-within:ring-sun">
           <SearchIcon className="text-muted" />
           <label htmlFor="global-search" className="sr-only">
             Search people
@@ -23,7 +24,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             name="q"
             type="search"
             placeholder="Search people…"
-            className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted"
+            className="w-full min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted"
           />
         </form>
         <Suspense fallback={<div className="ml-auto" />}>
@@ -31,8 +32,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </Suspense>
       </header>
       <div className="flex flex-1">
-        <aside className="hidden w-[200px] shrink-0 border-r border-line bg-surface p-3 pt-5 md:block">
-          <NavLinks variant="side" />
+        <aside className="hidden w-[220px] shrink-0 bg-forest md:block">
+          <div className="sticky top-16 p-3 pt-4">
+            <NavLinks variant="side" />
+          </div>
         </aside>
         <div className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0">
           <Suspense fallback={null}>
@@ -53,7 +56,7 @@ async function ConfirmEmailBanner() {
   const me = await requirePageAccount();
   if (!me.treeId || !mustConfirmEmail(me)) return null;
   return (
-    <p role="status" className="border-b border-line bg-accent-soft px-4 py-2.5 text-sm text-accent-strong md:px-6">
+    <p role="status" className="bg-sun px-4 py-2.5 text-[15px] font-semibold text-ink md:px-6">
       Confirm your email address so you don’t miss approvals and deadlines.{" "}
       <Link href="/settings" className="font-semibold underline">
         Confirm it
@@ -65,16 +68,10 @@ async function ConfirmEmailBanner() {
 /** "Add person" for editors, and who is signed in. Reads the session, so it streams in. */
 async function HeaderActions() {
   const me = await requirePageAccount();
-  const initials = me.name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]!.toUpperCase())
-    .join("");
   return (
-    <div className="ml-auto flex items-center gap-3">
+    <div className="ml-auto flex items-center gap-2.5 md:gap-4">
       {hasRole(me, "editor") && (
-        <Link href="/people/new" className="btn-outline hidden sm:inline-flex">
+        <Link href="/people/new" className="btn-sun mb-0 hidden [--edge:0px] sm:inline-flex">
           Add person
         </Link>
       )}
@@ -83,9 +80,9 @@ async function HeaderActions() {
         href="/settings"
         title={`Signed in as ${me.name}`}
         aria-label={`Your account (${me.name})`}
-        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-soft text-sm font-semibold text-accent-strong hover:ring-2 hover:ring-accent/30"
+        className="blinks shrink-0 rounded-full ring-3 ring-white/25 transition-transform duration-300 ease-spring hover:scale-110 hover:ring-sun"
       >
-        {initials || "?"}
+        <Avatar name={me.name} size={42} />
       </Link>
     </div>
   );
@@ -97,11 +94,11 @@ async function InboxLink({ userId }: { userId: string }) {
     <Link
       href="/inbox"
       aria-label={n ? `Inbox, ${n} unread` : "Inbox"}
-      className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-ink-2 hover:bg-ground"
+      className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white hover:bg-forest-2"
     >
-      <BellIcon size={20} />
+      <BellIcon size={23} />
       {n > 0 && (
-        <span className="absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-semibold text-white">
+        <span className="absolute -top-0.5 -right-0.5 flex h-5.5 min-w-5.5 items-center justify-center rounded-full bg-coral px-1 text-xs font-extrabold text-ink ring-3 ring-forest">
           {n > 9 ? "9+" : n}
         </span>
       )}
