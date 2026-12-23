@@ -11,7 +11,7 @@ import { deleteStored } from "@/server/storage";
  * - in any other, their second takes over as branch head, and their person stays on the tree.
  */
 
-const { branches, filesToDelete, media, notifications, successions, treeMembers, trees, users } = schema;
+const { branches, filesToDelete, media, notifications, people, successions, treeMembers, trees, users } = schema;
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Notice = Parameters<typeof notify>;
 
@@ -105,6 +105,23 @@ export async function deleteAccount(userId: string, name: string, agreed: string
   if ("error" in result) return result;
   for (const n of result.notices!) await notify(...n);
   return {};
+}
+
+/** Delete a family only if it holds nothing and nobody else. Returns false, changing nothing, otherwise. */
+export async function removeEmptyFamily(userId: string, treeId: string): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    // The lock stops anyone being added between the check and the delete.
+    const [tree] = await tx.select({ id: trees.id }).from(trees).where(eq(trees.id, treeId)).for("update");
+    if (!tree) return false;
+    const members = await tx.select().from(treeMembers).where(eq(treeMembers.treeId, treeId));
+    const [me] = members;
+    if (members.length !== 1 || me.userId !== userId || me.role !== "owner" || me.status !== "active") return false;
+    const [person] = await tx.select({ id: people.id }).from(people).where(eq(people.treeId, treeId)).limit(1);
+    const [photo] = await tx.select({ id: media.id }).from(media).where(eq(media.treeId, treeId)).limit(1);
+    if (person || photo) return false;
+    await tx.delete(trees).where(eq(trees.id, treeId));
+    return true;
+  });
 }
 
 /** Delete stored files whose family is gone. Each stays listed until storage confirms, so failures are retried daily. */

@@ -9,6 +9,7 @@ import { CONFIRM_FIRST, mustConfirmEmail, requireAccount, requireUser } from "@/
 import { allow } from "@/server/limits";
 import { joinApprovers, loadBranchesFresh } from "@/server/governance";
 import { notify } from "@/server/notices";
+import { removeEmptyFamily } from "@/server/account-deletion";
 import { membership } from "@/server/members";
 import { checkFamilyPassword, familyPasswordSet } from "@/lib/session";
 
@@ -90,6 +91,13 @@ export async function switchFamily(treeId: string) {
   redirect("/tree");
 }
 
+/** Delete a family you own that has nothing in it: no people, no photos and no other members. */
+export async function deleteEmptyFamily(treeId: string) {
+  const me = await requireAccount();
+  if (!(await removeEmptyFamily(me.id, treeId))) throw new Error("This family isn’t empty any more, so it was kept.");
+  revalidatePath("/", "layout");
+}
+
 /** A family head (or the chosen branch's head or second) decides a join request. */
 export async function decideJoin(userId: string, approve: boolean, fd?: FormData): Promise<JoinState> {
   const me = await requireUser();
@@ -148,7 +156,8 @@ export async function claimOrphanedFamily(_prev: JoinState, fd: FormData): Promi
     const [orphan] = await tx
       .select({ id: trees.id })
       .from(trees)
-      .where(sql`not exists (select 1 from ${treeMembers} tm where tm.tree_id = ${trees.id} and tm.status = 'active')`)
+      .where(sql`not exists (select 1 from ${treeMembers} tm where tm.tree_id = ${trees.id} and tm.status = 'active')
+        and exists (select 1 from ${people} p where p.tree_id = ${trees.id})`)
       .orderBy(trees.createdAt)
       .limit(1);
     if (!orphan) return null;

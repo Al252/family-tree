@@ -35,7 +35,8 @@ describe.skipIf(!url)("pilot features against a database", async () => {
   const { db, pool, schema } = await import("@/db");
   const { notify, deliverWaiting } = await import("@/server/notices");
   const { allow, clearLimit } = await import("@/server/limits");
-  const { deleteAccount, deletionPlan, releaseLeadership } = await import("@/server/account-deletion");
+  const { deleteAccount, deletionPlan, releaseLeadership, removeEmptyFamily } = await import("@/server/account-deletion");
+  const { myFamilies, orphanedTrees } = await import("@/server/members");
   const { runDaily } = await import("@/server/daily");
   const { users, trees, treeMembers, people, branches, successions, notifications, media } = schema;
 
@@ -175,6 +176,33 @@ describe.skipIf(!url)("pilot features against a database", async () => {
     expect(await db.select().from(users).where(eq(users.id, u.id))).toHaveLength(0);
     await runDaily();
     expect(removed).toEqual(expect.arrayContaining([`${t.id}/a.jpg`, `${t.id}/a.webp`]));
+  });
+
+  it("never offers an empty unclaimed tree, only one with people", async () => {
+    const [empty, full] = [await tree(), await tree()];
+    await db.insert(people).values({ treeId: full.id, givenName: "Old", surname: "Hart" });
+    const ids = (await orphanedTrees()).map((t) => t.id);
+    expect(ids).toContain(full.id);
+    expect(ids).not.toContain(empty.id);
+  });
+
+  it("deletes a family only when it holds nothing and nobody else", async () => {
+    const [u, other, t] = [await user("Ivy"), await user("Jon"), await tree()];
+    const exists = async () => (await db.select().from(trees).where(eq(trees.id, t.id))).length === 1;
+    await db.insert(treeMembers).values({ treeId: t.id, userId: u.id, role: "owner" });
+    expect((await myFamilies(u.id))[0]).toMatchObject({ people: 0, canDelete: true });
+    expect(await removeEmptyFamily(other.id, t.id)).toBe(false);
+    await db.insert(treeMembers).values({ treeId: t.id, userId: other.id, role: "editor", status: "pending" });
+    expect((await myFamilies(other.id))[0].people).toBeNull();
+    expect(await removeEmptyFamily(u.id, t.id)).toBe(false);
+    await db.delete(treeMembers).where(eq(treeMembers.userId, other.id));
+    const [p] = await db.insert(people).values({ treeId: t.id, givenName: "A", surname: "B" }).returning();
+    expect(await removeEmptyFamily(u.id, t.id)).toBe(false);
+    expect((await myFamilies(u.id))[0].canDelete).toBe(false);
+    expect(await exists()).toBe(true);
+    await db.delete(people).where(eq(people.id, p.id));
+    expect(await removeEmptyFamily(u.id, t.id)).toBe(true);
+    expect(await exists()).toBe(false);
   });
 
   it("stops family emails to someone who was removed", async () => {
