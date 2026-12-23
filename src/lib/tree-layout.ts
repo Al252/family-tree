@@ -36,41 +36,59 @@ export interface PlacedNode {
 
 export interface Layout {
   nodes: PlacedNode[];
-  /** Polylines, each a list of [x, y] points. */
-  lines: [number, number][][];
+  /** Lines from a couple (or single parent) down to each child. */
+  limbs: Limb[];
+  /** The line two partners share, from one's portrait to the other's. */
+  perches: Limb[];
   /** Union markers between partners. */
   dots: [number, number][];
   /** Long parent-to-child links between separately laid-out branches (drawn dashed). */
-  links: [number, number][][];
+  links: Limb[];
   width: number;
   height: number;
 }
 
-export const CARD_W = 172;
-export const CARD_H = 64;
-const PARTNER_GAP = 32;
-const SIBLING_GAP = 24;
-const ROW = 160;
-const PAD = 48;
-const BAR = CARD_H + (ROW - CARD_H) / 2; // y of the horizontal bar below a couple, relative to its row
+/** A line between two points, [x, y] to [x, y], and what it stands for. */
+export interface Limb {
+  from: [number, number];
+  to: [number, number];
+  family: string;
+  /** Missing on the line between two partners. */
+  child?: string;
+}
+
+/** One person: a round portrait with their name and years below it. */
+export const CARD_W = 156;
+export const CARD_H = 154;
+export const FACE = 88;
+/** Height of the middle of the portrait, where lines meet it, from the top of the card. */
+export const PERCH = FACE / 2;
+const PARTNER_GAP = 16;
+const SIBLING_GAP = 20;
+export const ROW = 228;
+const PAD = 56;
 
 interface Block {
   width: number;
   /** x of the centre of the block's root card, relative to the block's left edge. */
   anchorX: number;
   nodes: PlacedNode[];
-  lines: [number, number][][];
+  limbs: Limb[];
+  perches: Limb[];
   dots: [number, number][];
   /** "familyId:childId" pairs whose connector is already drawn. */
   drawn?: string[];
 }
+
+const shiftLimb = (l: Limb, dx: number, dy: number): Limb => ({ ...l, from: [l.from[0] + dx, l.from[1] + dy], to: [l.to[0] + dx, l.to[1] + dy] });
 
 function translate(b: Block, dx: number, dy: number): Block {
   return {
     width: b.width,
     anchorX: b.anchorX + dx,
     nodes: b.nodes.map((n) => ({ id: n.id, x: n.x + dx, y: n.y + dy })),
-    lines: b.lines.map((l) => l.map(([x, y]) => [x + dx, y + dy] as [number, number])),
+    limbs: b.limbs.map((l) => shiftLimb(l, dx, dy)),
+    perches: b.perches.map((l) => shiftLimb(l, dx, dy)),
     dots: b.dots.map(([x, y]) => [x + dx, y + dy] as [number, number]),
     drawn: b.drawn,
   };
@@ -180,7 +198,8 @@ function descendants(g: FamilyGraph, id: string, depth: number, seen: Set<string
   const childX0 = (width - childrenWidth) / 2;
 
   const nodes: PlacedNode[] = slots.map((pid, i) => ({ id: pid, x: coupleX0 + i * (CARD_W + PARTNER_GAP), y: 0 }));
-  const lines: [number, number][][] = [];
+  const limbs: Limb[] = [];
+  const perches: Limb[] = [];
   const dots: [number, number][] = [];
 
   // Union point for each family.
@@ -190,59 +209,54 @@ function descendants(g: FamilyGraph, id: string, depth: number, seen: Set<string
     const slot = slots.indexOf(spouse);
     return coupleX0 + slot * (CARD_W + PARTNER_GAP) - PARTNER_GAP / 2;
   });
-  fams.forEach((_, i) => {
+  fams.forEach((f, i) => {
     const spouse = shownSpouses[i];
     if (!spouse) return;
     const slot = slots.indexOf(spouse);
-    const y = CARD_H / 2;
-    // Line from the root card's right edge to the spouse's left edge.
-    lines.push([
-      [coupleX0 + CARD_W, y],
-      [coupleX0 + slot * (CARD_W + PARTNER_GAP), y],
-    ]);
-    dots.push([unionX[i], y]);
+    // One line from the root person to the spouse, passing behind any partner in between.
+    perches.push({
+      family: f.id,
+      from: [coupleX0 + CARD_W / 2, PERCH],
+      to: [coupleX0 + slot * (CARD_W + PARTNER_GAP) + CARD_W / 2, PERCH],
+    });
+    dots.push([unionX[i], PERCH]);
   });
 
   let cursor = childX0;
-  const childNodes: PlacedNode[] = [];
   const drawn: string[] = [];
   for (const gr of groups) {
-    const anchors: number[] = [];
     for (const b of gr.blocks) {
       const placed = translate(b, cursor, ROW);
       nodes.push(...placed.nodes);
-      lines.push(...placed.lines);
+      limbs.push(...placed.limbs);
+      perches.push(...placed.perches);
       dots.push(...placed.dots);
       drawn.push(`${fams[gr.famIndex].id}:${b.nodes[0].id}`, ...(b.drawn ?? []));
-      anchors.push(placed.anchorX);
-      childNodes.push(...placed.nodes);
+      limbs.push({
+        family: fams[gr.famIndex].id,
+        child: b.nodes[0].id,
+        // Under a couple the line starts between them; under a single parent, below their name.
+        from: [unionX[gr.famIndex], shownSpouses[gr.famIndex] ? PERCH : CARD_H],
+        to: [placed.anchorX, ROW + PERCH],
+      });
       cursor += b.width + SIBLING_GAP;
     }
-    const ux = unionX[gr.famIndex];
-    const startY = shownSpouses[gr.famIndex] ? CARD_H / 2 : CARD_H;
-    const minX = Math.min(ux, ...anchors);
-    const maxX = Math.max(ux, ...anchors);
-    lines.push([
-      [ux, startY],
-      [ux, BAR],
-    ]);
-    if (maxX > minX) lines.push([[minX, BAR], [maxX, BAR]]);
-    for (const a of anchors) lines.push([[a, BAR], [a, ROW]]);
   }
 
-  return { width, anchorX: coupleX0 + CARD_W / 2, nodes, lines, dots, drawn };
+  return { width, anchorX: coupleX0 + CARD_W / 2, nodes, limbs, perches, dots, drawn };
 }
 
 /** Ancestor block: root card at row 0, parents above, their parents above them. */
-function ancestors(g: FamilyGraph, id: string, depth: number, seen: Set<string>): Block & { unionX: number | null } {
+function ancestors(g: FamilyGraph, id: string, depth: number, seen: Set<string>): Block & { union: [number, number] | null } {
   seen.add(id);
-  const single: Block & { unionX: null } = {
+  const single: Block & { union: null } = {
     width: CARD_W,
     anchorX: CARD_W / 2,
     nodes: [{ id, x: 0, y: 0 }],
-    lines: [],
+    limbs: [],
+    perches: [],
     dots: [],
-    unionX: null,
+    union: null,
   };
   const pf = g.parentFamily(id);
   if (!pf || depth <= 0) return single;
@@ -255,7 +269,8 @@ function ancestors(g: FamilyGraph, id: string, depth: number, seen: Set<string>)
   const right = mother ? ancestors(g, mother, depth - 1, seen) : null;
 
   const nodes: PlacedNode[] = [];
-  const lines: [number, number][][] = [];
+  const limbs: Limb[] = [];
+  const perches: Limb[] = [];
   const dots: [number, number][] = [];
   let ux: number;
   let parentsWidth: number;
@@ -265,31 +280,22 @@ function ancestors(g: FamilyGraph, id: string, depth: number, seen: Set<string>)
     const l = translate(left, 0, py);
     const r = translate(right, left.width + PARTNER_GAP, py);
     nodes.push(...l.nodes, ...r.nodes);
-    lines.push(...l.lines, ...r.lines);
+    limbs.push(...l.limbs, ...r.limbs);
+    perches.push(...l.perches, ...r.perches);
     dots.push(...l.dots, ...r.dots);
     const fatherRight = l.anchorX + CARD_W / 2;
     const motherLeft = r.anchorX - CARD_W / 2;
     ux = (fatherRight + motherLeft) / 2;
-    lines.push([
-      [fatherRight, py + CARD_H / 2],
-      [motherLeft, py + CARD_H / 2],
-    ]);
-    dots.push([ux, py + CARD_H / 2]);
-    lines.push([
-      [ux, py + CARD_H / 2],
-      [ux, py + BAR],
-    ]);
+    perches.push({ family: pf.id, from: [l.anchorX, py + PERCH], to: [r.anchorX, py + PERCH] });
+    dots.push([ux, py + PERCH]);
     parentsWidth = left.width + PARTNER_GAP + right.width;
   } else {
     const only = translate((left ?? right)!, 0, py);
     nodes.push(...only.nodes);
-    lines.push(...only.lines);
+    limbs.push(...only.limbs);
+    perches.push(...only.perches);
     dots.push(...only.dots);
     ux = only.anchorX;
-    lines.push([
-      [ux, py + CARD_H],
-      [ux, py + BAR],
-    ]);
     parentsWidth = only.width;
   }
 
@@ -300,13 +306,11 @@ function ancestors(g: FamilyGraph, id: string, depth: number, seen: Set<string>)
     rootX = 0;
   }
   nodes.push({ id, x: rootX - shift, y: 0 });
-  lines.push([
-    [ux, py + BAR],
-    [ux, 0],
-  ]);
-  const block: Block = { width: Math.max(parentsWidth, rootX + CARD_W), anchorX: ux, nodes, lines, dots };
+  const uy = py + (left && right ? PERCH : CARD_H);
+  limbs.push({ family: pf.id, child: id, from: [ux, uy], to: [ux, PERCH] });
+  const block: Block = { width: Math.max(parentsWidth, rootX + CARD_W), anchorX: ux, nodes, limbs, perches, dots };
   const out = shift ? translate(block, shift, 0) : block;
-  return { ...out, width: Math.max(parentsWidth + shift, rootX + CARD_W), unionX: ux + shift };
+  return { ...out, width: Math.max(parentsWidth + shift, rootX + CARD_W), union: [ux + shift, uy] };
 }
 
 function mergeBlocks(a: Block, b: Block): Block {
@@ -315,13 +319,14 @@ function mergeBlocks(a: Block, b: Block): Block {
     width: Math.max(a.width, b.width),
     anchorX: a.anchorX,
     nodes: [...a.nodes, ...b.nodes.filter((n) => !ids.has(n.id))],
-    lines: [...a.lines, ...b.lines],
+    limbs: [...a.limbs, ...b.limbs],
+    perches: [...a.perches, ...b.perches],
     dots: [...a.dots, ...b.dots],
   };
 }
 
-function finish(block: Block, links: [number, number][][] = []): Layout {
-  if (!block.nodes.length) return { nodes: [], lines: [], dots: [], links: [], width: 0, height: 0 };
+function finish(block: Block, links: Limb[] = []): Layout {
+  if (!block.nodes.length) return { nodes: [], limbs: [], perches: [], dots: [], links: [], width: 0, height: 0 };
   const xs = block.nodes.map((n) => n.x);
   const ys = block.nodes.map((n) => n.y);
   const minX = Math.min(...xs);
@@ -329,8 +334,8 @@ function finish(block: Block, links: [number, number][][] = []): Layout {
   const t = translate(block, PAD - minX, PAD - minY);
   const maxX = Math.max(...t.nodes.map((n) => n.x)) + CARD_W + PAD;
   const maxY = Math.max(...t.nodes.map((n) => n.y)) + CARD_H + PAD;
-  const tl = links.map((l) => l.map(([x, y]) => [x + PAD - minX, y + PAD - minY] as [number, number]));
-  return { nodes: t.nodes, lines: t.lines, dots: t.dots, links: tl, width: maxX, height: maxY };
+  const tl = links.map((l) => shiftLimb(l, PAD - minX, PAD - minY));
+  return { nodes: t.nodes, limbs: t.limbs, perches: t.perches, dots: t.dots, links: tl, width: maxX, height: maxY };
 }
 
 export interface LayoutOptions {
@@ -341,7 +346,7 @@ export interface LayoutOptions {
 
 export function layoutTree(g: FamilyGraph, focusId: string, opts: LayoutOptions): Layout {
   if (opts.view === "everyone") return layoutEveryone(g);
-  if (!g.has(focusId)) return finish({ width: 0, anchorX: 0, nodes: [], lines: [], dots: [] });
+  if (!g.has(focusId)) return finish({ width: 0, anchorX: 0, nodes: [], limbs: [], perches: [], dots: [] });
   const up = opts.generationsUp ?? 3;
   const down = opts.generationsDown ?? 3;
 
@@ -363,27 +368,18 @@ export function layoutTree(g: FamilyGraph, focusId: string, opts: LayoutOptions)
   }
 
   // Siblings sit to the right of everything on the focus row, joined to the parents' union.
-  if (anc.unionX !== null) {
+  const joint = anc.union;
+  if (joint) {
     const shown = new Set(block.nodes.map((n) => n.id));
     const sibs = g.siblings(focusId).filter((s) => g.has(s) && !shown.has(s));
     if (sibs.length) {
       const rowRight = Math.max(...block.nodes.filter((n) => n.y === 0).map((n) => n.x + CARD_W));
-      const barY = -ROW + BAR;
       let x = rowRight + SIBLING_GAP * 2;
-      const anchors: number[] = [];
       for (const s of sibs) {
         block.nodes.push({ id: s, x, y: 0 });
-        anchors.push(x + CARD_W / 2);
-        block.lines.push([
-          [x + CARD_W / 2, barY],
-          [x + CARD_W / 2, 0],
-        ]);
+        block.limbs.push({ family: g.parentFamily(focusId)!.id, child: s, from: joint, to: [x + CARD_W / 2, PERCH] });
         x += CARD_W + SIBLING_GAP;
       }
-      block.lines.push([
-        [anc.unionX, barY],
-        [Math.max(...anchors), barY],
-      ]);
     }
   }
 
@@ -464,7 +460,7 @@ export function layoutEveryone(g: FamilyGraph): Layout {
     compMinGen.set(c, Math.min(compMinGen.get(c) ?? Infinity, v));
   }
 
-  const all: Block = { width: 0, anchorX: 0, nodes: [], lines: [], dots: [], drawn: [] };
+  const all: Block = { width: 0, anchorX: 0, nodes: [], limbs: [], perches: [], dots: [], drawn: [] };
   let cursor = 0;
   let lastComp = -1;
   for (const r of roots) {
@@ -476,7 +472,8 @@ export function layoutEveryone(g: FamilyGraph): Layout {
     const y = (gen.get(r)! - compMinGen.get(comp)!) * ROW;
     const placed = translate(b, cursor, y);
     all.nodes.push(...placed.nodes);
-    all.lines.push(...placed.lines);
+    all.limbs.push(...placed.limbs);
+    all.perches.push(...placed.perches);
     all.dots.push(...placed.dots);
     all.drawn!.push(...(b.drawn ?? []));
     cursor += b.width + SIBLING_GAP * 3;
@@ -492,7 +489,7 @@ export function layoutEveryone(g: FamilyGraph): Layout {
   // Dashed links for parent-child connections that crossed between branches.
   const pos = new Map(all.nodes.map((n) => [n.id, n]));
   const drawn = new Set(all.drawn);
-  const links: [number, number][][] = [];
+  const links: Limb[] = [];
   for (const f of g.families) {
     const parents = [f.partner1Id, f.partner2Id].map((p) => (p ? pos.get(p) : undefined)).filter((p): p is PlacedNode => !!p);
     if (!parents.length) continue;
@@ -500,7 +497,7 @@ export function layoutEveryone(g: FamilyGraph): Layout {
     if (parents.length === 2 && parents[0].y === parents[1].y) {
       const [l, r] = parents[0].x < parents[1].x ? parents : [parents[1], parents[0]];
       ux = (l.x + CARD_W + r.x) / 2;
-      uy = l.y + CARD_H / 2;
+      uy = l.y + PERCH;
     } else {
       ux = parents[0].x + CARD_W / 2;
       uy = parents[0].y + CARD_H;
@@ -508,38 +505,54 @@ export function layoutEveryone(g: FamilyGraph): Layout {
     for (const c of f.childIds) {
       const child = pos.get(c);
       if (!child || drawn.has(`${f.id}:${c}`) || child.y <= uy) continue;
-      const cx = child.x + CARD_W / 2;
-      const midY = child.y - (ROW - BAR) + 6;
-      links.push([
-        [ux, uy],
-        [ux, Math.max(uy, midY)],
-        [cx, Math.max(uy, midY)],
-        [cx, child.y],
-      ]);
+      links.push({ family: f.id, child: c, from: [ux, uy], to: [child.x + CARD_W / 2, child.y + PERCH] });
     }
   }
   return finish(all, links);
 }
 
-/**
- * Plain-English relationship of `b` to `a` for the person panel ("Parent", "Grandparent", "Cousin").
- * Covers the close relationships shown on a profile; anything further reads as "Relative".
- */
-export function relationshipLabel(g: FamilyGraph, a: string, b: string): string | null {
-  if (a === b) return null;
-  if (g.parents(a).includes(b)) return "Parent";
-  if (g.children(a).includes(b)) return "Child";
-  if (g.partners(a).includes(b)) return "Partner";
-  if (g.siblings(a).includes(b)) return "Sibling";
-  const grandparents = g.parents(a).flatMap((p) => g.parents(p));
-  if (grandparents.includes(b)) return "Grandparent";
-  const grandchildren = g.children(a).flatMap((c) => g.children(c));
-  if (grandchildren.includes(b)) return "Grandchild";
-  const auntsUncles = g.parents(a).flatMap((p) => g.siblings(p));
-  if (auntsUncles.includes(b)) return "Aunt or uncle";
-  const niblings = g.siblings(a).flatMap((s) => g.children(s));
-  if (niblings.includes(b)) return "Niece or nephew";
-  const cousins = auntsUncles.flatMap((u) => g.children(u));
-  if (cousins.includes(b)) return "Cousin";
-  return null;
+/** The corners of a line from parents to a child: down, across just above the child, and down again. */
+export function corners(l: Limb, lane = 30): [number, number][] {
+  const across = l.to[1] - PERCH - lane;
+  return [l.from, [l.from[0], across], [l.to[0], across], l.to];
+}
+
+/** An SVG path through the points, with rounded corners. Always the same commands for the same number of points, so it can be animated. */
+export function roundPath(points: [number, number][], radius = 16): string {
+  const n = (v: number) => Math.round(v * 10) / 10;
+  let d = `M${n(points[0][0])} ${n(points[0][1])}`;
+  for (let i = 1; i < points.length - 1; i++) {
+    const [p, c, q] = [points[i - 1], points[i], points[i + 1]];
+    const before = Math.hypot(c[0] - p[0], c[1] - p[1]);
+    const after = Math.hypot(q[0] - c[0], q[1] - c[1]);
+    const r = Math.min(radius, before / 2, after / 2);
+    const a = before ? r / before : 0;
+    const b = after ? r / after : 0;
+    d += `L${n(c[0] + (p[0] - c[0]) * a)} ${n(c[1] + (p[1] - c[1]) * a)}Q${n(c[0])} ${n(c[1])} ${n(c[0] + (q[0] - c[0]) * b)} ${n(c[1] + (q[1] - c[1]) * b)}`;
+  }
+  const end = points[points.length - 1];
+  return `${d}L${n(end[0])} ${n(end[1])}`;
+}
+
+/** The line to light up from person to person along `chain`, and how far along it (0 to 1) each of them sits. */
+export function tracePath(g: FamilyGraph, layout: Layout, chain: string[]): { points: [number, number][]; reached: number[] } | null {
+  const at = new Map(layout.nodes.map((n) => [n.id, [n.x + CARD_W / 2, n.y + PERCH] as [number, number]]));
+  if (chain.length < 2 || chain.some((id) => !at.has(id))) return null;
+  const lines = [...layout.limbs, ...layout.links];
+  const points: [number, number][] = [at.get(chain[0])!];
+  const stops = [0];
+  const down = (parent: string, child: string) => {
+    const l = lines.find((x) => x.child === child && g.partnerFamilies(parent).some((f) => f.id === x.family));
+    return l ? [at.get(parent)!, ...corners(l).slice(0, 3), at.get(child)!] : [at.get(parent)!, at.get(child)!];
+  };
+  for (let i = 1; i < chain.length; i++) {
+    const [a, b] = [chain[i - 1], chain[i]];
+    const step = g.children(a).includes(b) ? down(a, b) : g.parents(a).includes(b) ? down(b, a).reverse() : [at.get(a)!, at.get(b)!];
+    points.push(...step.slice(1));
+    stops.push(points.length - 1);
+  }
+  const run = [0];
+  for (let i = 1; i < points.length; i++) run.push(run[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]));
+  const total = run[run.length - 1] || 1;
+  return { points, reached: stops.map((i) => run[i] / total) };
 }

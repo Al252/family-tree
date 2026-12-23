@@ -1,6 +1,7 @@
-/* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
 import { Suspense } from "react";
+import { Empty, Loading, Page, PageHeader } from "@/components/PageHeader";
+import { PhotoGrid } from "@/components/photos/PhotoGrid";
 import { getTree, listMedia, mediaUrl } from "@/server/tree";
 
 export const metadata = { title: "Photos" };
@@ -10,47 +11,49 @@ async function Gallery() {
   const items = await listMedia(tree.id);
   if (!items.length)
     return (
-      <div className="card mt-6 p-8 text-center text-muted">
-        No photos yet. Open someone’s profile and use “Add photos or documents”.
-      </div>
+      <Empty title="No photos yet">
+        Open{" "}
+        <Link className="link" href="/people">
+          someone’s profile
+        </Link>{" "}
+        and use “Add photos or documents”.
+      </Empty>
     );
   return (
-    <ul className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-      {items.map((m) => (
-        <li key={m.id} className="card overflow-hidden">
-          <a href={mediaUrl(m.id, "full")} target="_blank" rel="noreferrer" className="block bg-ground">
-            {m.mimeType.startsWith("image/") ? (
-              <img src={mediaUrl(m.id)} alt={m.caption ?? m.people.map((p) => p.name).join(", ")} className="aspect-square w-full object-cover" />
-            ) : (
-              <span className="flex aspect-square items-center justify-center p-3 text-center text-sm text-ink-2">{m.fileName ?? "Document"}</span>
-            )}
-          </a>
-          <div className="p-3 text-sm">
-            {m.caption && <p className="font-medium">{m.caption}</p>}
-            <p className="mt-1 text-muted">
-              {m.people.map((p, i) => (
-                <span key={p.id}>
-                  {i > 0 && ", "}
-                  <Link className="link" href={`/people/${p.id}`}>
-                    {p.name}
-                  </Link>
-                </span>
-              ))}
-            </p>
-          </div>
-        </li>
-      ))}
-    </ul>
+    <PhotoGrid
+      className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 md:gap-x-5 md:gap-y-8 lg:grid-cols-4"
+      photos={items.map((m) => ({
+        id: m.id,
+        thumb: mediaUrl(m.id),
+        full: mediaUrl(m.id, "full"),
+        alt: m.people.map((p) => p.name).join(", "),
+        isImage: m.mimeType.startsWith("image/"),
+        fileName: m.fileName,
+        caption: m.caption,
+        footer: (
+          <p className="mt-0.5 text-sm text-muted">
+            {m.people.map((p, i) => (
+              <span key={p.id}>
+                {i > 0 && ", "}
+                <Link className="hover:text-accent hover:underline" href={`/people/${p.id}`}>
+                  {p.name}
+                </Link>
+              </span>
+            ))}
+          </p>
+        ),
+      }))}
+    />
   );
 }
 
 export default function PhotosPage() {
   return (
-    <main className="mx-auto w-full max-w-6xl p-4 md:p-8">
-      <h1 className="font-display text-2xl font-semibold md:text-[28px]">Photos and documents</h1>
-      <Suspense fallback={<p className="mt-6 text-muted">Loading…</p>}>
+    <Page wide>
+      <PageHeader title="Photos" />
+      <Suspense fallback={<Loading />}>
         <Gallery />
       </Suspense>
-    </main>
+    </Page>
   );
 }

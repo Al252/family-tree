@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { Loading, Page, PageHeader } from "@/components/PageHeader";
 import { sql } from "drizzle-orm";
 import { cancelJoinRequest, deleteEmptyFamily, switchFamily } from "@/app/actions/join";
 import { JoinRequestForm, StartFamilyForm } from "@/components/family/JoinForms";
@@ -26,13 +27,18 @@ async function Content({ searchParams }: { searchParams: PageProps<"/join">["sea
   const pendingIds = new Set(mine.filter((m) => m.status === "pending").map((m) => m.tree.id));
 
   // Outsiders see only a family's name, surname, origin and heads; never its tree. One with no members has nobody to answer a request.
-  const matches = q && !mustConfirm
-    ? (await db
-        .select()
-        .from(trees)
-        .where(sql`lower(${trees.surname}) = lower(${q}) and exists (select 1 from tree_members tm where tm.tree_id = ${trees.id} and tm.status = 'active')`)
-        .limit(20)).filter((t) => !activeIds.has(t.id))
-    : [];
+  const matches =
+    q && !mustConfirm
+      ? (
+          await db
+            .select()
+            .from(trees)
+            .where(
+              sql`lower(${trees.surname}) = lower(${q}) and exists (select 1 from tree_members tm where tm.tree_id = ${trees.id} and tm.status = 'active')`,
+            )
+            .limit(20)
+        ).filter((t) => !activeIds.has(t.id))
+      : [];
   const cards = await Promise.all(
     matches.map(async (t) => {
       const [heads, { list }, accounts] = await Promise.all([familyHeads(t.id), loadBranchesFresh(t.id), familyAccounts(t.id)]);
@@ -45,10 +51,10 @@ async function Content({ searchParams }: { searchParams: PageProps<"/join">["sea
   );
 
   return (
-    <div className="mt-6 flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
       {mine.length > 0 && (
         <section className="card p-6">
-          <h2 className="mb-3 text-lg font-semibold">Your families</h2>
+          <h2 className="mb-3 title-2">Your families</h2>
           <ul className="flex flex-col divide-y divide-line">
             {mine.map(({ tree, status, role, people, canDelete }) => (
               <li key={tree.id} className="flex items-center justify-between gap-3 py-3 text-sm">
@@ -58,13 +64,18 @@ async function Content({ searchParams }: { searchParams: PageProps<"/join">["sea
                   {me.treeId === tree.id && <span className="text-muted"> · you’re here now</span>}
                   <span className="block text-xs text-muted">
                     {people === null ? "" : people === 0 ? "Empty · " : `${people} ${people === 1 ? "person" : "people"} · `}
-                    {status === "active" && `${ROLE_LABELS[role]} · `}started {tree.createdAt.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
+                    {status === "active" && `${ROLE_LABELS[role]} · `}started{" "}
+                    {tree.createdAt.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
                   </span>
                 </span>
                 {status === "pending" ? (
                   <span className="flex items-center gap-3">
                     <span className="text-xs text-muted">Waiting for approval</span>
-                    <RunButton action={cancelJoinRequest.bind(null, tree.id)} label="Cancel" className="text-xs text-muted hover:text-danger hover:underline" />
+                    <RunButton
+                      action={cancelJoinRequest.bind(null, tree.id)}
+                      label="Cancel"
+                      className="text-xs text-muted hover:text-danger hover:underline"
+                    />
                   </span>
                 ) : (
                   <span className="flex flex-wrap items-center justify-end gap-3">
@@ -77,7 +88,9 @@ async function Content({ searchParams }: { searchParams: PageProps<"/join">["sea
                         confirmLabel="Delete it"
                       />
                     )}
-                    {me.treeId !== tree.id && <RunButton action={switchFamily.bind(null, tree.id)} label="Open" className="btn-secondary h-9 px-3 text-sm" />}
+                    {me.treeId !== tree.id && (
+                      <RunButton action={switchFamily.bind(null, tree.id)} label="Open" className="btn-secondary h-10 px-4" />
+                    )}
                   </span>
                 )}
               </li>
@@ -91,7 +104,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/join">["sea
       ) : (
         <>
           <section className="card p-6">
-            <h2 className="text-lg font-semibold">Find your family</h2>
+            <h2 className="title-2">Find your family</h2>
             <form className="mt-3 flex gap-2" role="search">
               <label htmlFor="surname" className="sr-only">
                 Surname
@@ -102,7 +115,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/join">["sea
             {q && cards.length === 0 && <p className="mt-4 text-sm text-muted">No other families with the surname “{q}” yet.</p>}
             <ul className="mt-4 flex flex-col gap-4">
               {cards.map(({ t, heads, branches, members }) => (
-                <li key={t.id} className="rounded-xl border border-line p-4">
+                <li key={t.id} className="rounded-2xl bg-ground p-5">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <h3 className="font-semibold">{t.name}</h3>
                     <span className="text-xs text-muted">
@@ -132,10 +145,10 @@ async function Content({ searchParams }: { searchParams: PageProps<"/join">["sea
           </section>
 
           <section className="card p-6">
-            <h2 className="text-lg font-semibold">A different family?</h2>
+            <h2 className="title-2">A different family?</h2>
             <p className="mt-1 mb-4 text-sm text-muted">
-              Start your own family tree. You’ll be its owner and family head, and it stays private: other people only see its name, place of
-              origin and heads.
+              Start your own family tree. You’ll be its owner and family head, and it stays private: other people only see its name, place
+              of origin and heads.
             </p>
             <StartFamilyForm surname={q || ownSurname} />
           </section>
@@ -147,12 +160,15 @@ async function Content({ searchParams }: { searchParams: PageProps<"/join">["sea
 
 export default function JoinPage(props: PageProps<"/join">) {
   return (
-    <main className="mx-auto w-full max-w-3xl p-4 md:p-8">
-      <h1 className="font-display text-2xl font-semibold md:text-[28px]">Your family</h1>
-      <p className="mt-1 text-sm text-muted">Join your family’s tree, or start a new one.</p>
-      <Suspense fallback={<p className="mt-6 text-muted">Loading…</p>}>
-        <Content searchParams={props.searchParams} />
-      </Suspense>
-    </main>
+    <Page>
+      <PageHeader title="Your family">
+        <p>Join your family’s tree, or start a new one.</p>
+      </PageHeader>
+      <div>
+        <Suspense fallback={<Loading />}>
+          <Content searchParams={props.searchParams} />
+        </Suspense>
+      </div>
+    </Page>
   );
 }

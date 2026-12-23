@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { Loading } from "@/components/PageHeader";
 import { ViewOnlyNotice } from "@/components/account/ViewOnly";
 import { hasRole, requirePageUser } from "@/server/auth";
 import { notFound } from "next/navigation";
@@ -18,8 +19,8 @@ async function EditContent({ params }: { params: PageProps<"/people/[id]/edit">[
   const death = events.find((e) => e.type === "death");
   return (
     <>
-      <h1 className="font-display text-2xl font-semibold md:text-[28px]">Edit {displayName(person)}</h1>
-      <div className="card mt-6 p-5 md:p-8">
+      <h1 className="title-1 text-center">Edit {displayName(person)}</h1>
+      <div className="mt-8">
         <PersonForm
           action={updatePerson.bind(null, person.id)}
           submitLabel="Save changes"
@@ -45,8 +46,8 @@ async function EditContent({ params }: { params: PageProps<"/people/[id]/edit">[
 
 export default function EditPersonPage(props: PageProps<"/people/[id]/edit">) {
   return (
-    <main className="mx-auto w-full max-w-3xl p-4 md:p-8">
-      <Suspense fallback={<p className="text-muted">Loading…</p>}>
+    <main className="mx-auto w-full max-w-2xl px-4 pt-8 pb-16 md:px-8 md:pt-12">
+      <Suspense fallback={<Loading />}>
         <EditContent params={props.params} />
       </Suspense>
     </main>

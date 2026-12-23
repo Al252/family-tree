@@ -1,4 +1,4 @@
-# Family Tree
+# Heritage
 
 A web app where families build private trees: people, relationships, an interactive tree, photos, search, and GEDCOM import/export.
 
@@ -8,7 +8,12 @@ Built with Next.js 16 (App Router, TypeScript), PostgreSQL with Drizzle ORM, and
 
 - **People**: names (including birth surname and nickname), sex, fuzzy birth and death dates ("abt 1890", "bet 1850 and 1855") and places, notes, living/deceased.
 - **Relationships**: parents, partners, children and siblings, using a GEDCOM-style family (union) model, so remarriages, single parents and adopted/step children fit. Link someone new or someone already in the tree; unlink from a profile.
-- **Tree view**: ancestors, descendants and hourglass views, 1 to 10 generations, pan with drag or arrow keys, zoom with pinch, ctrl+scroll or the buttons, double-click to refocus. Works on phones, with a bottom sheet for the selected person.
+- **Tree view**: everyone, ancestors, descendants and hourglass views, 1 to 10 generations. The camera (`src/lib/camera.ts`) follows the finger, keeps momentum and springs back at the edges; pinch, ctrl+scroll, the buttons or the keyboard zoom, and double-click refocuses. Zoomed out, names grow, then shorten, then leave only faces. Selecting someone lights up the people they come from and those who come from them. Big trees only draw what is near the screen.
+- **Move through time**: drag along the years, or press play, and people appear as they are born. Missing birth years are estimated from close relatives (`src/lib/lifetimes.ts`), only for this picture and never stored. Profiles have the same idea for one life: slide across it to see how old everyone was.
+- **Look**: light and dark follow the device. People without a photo show their initials on a tint chosen from their surname (`src/lib/tint.ts`), so nothing is stored. Movement stops for visitors who ask their device for reduced motion.
+- **Background**: each person picks a pattern and a colour, in Settings or on the tree; it is saved on their account (`users.look`) and changes nothing for relatives. Colours are mixed in even steps of lightness (`src/lib/look.ts`), so words stay readable on any hue. The pattern (`src/lib/patterns.ts`, `backdrop.ts`) drifts more slowly than the people and grows with the years, and a soft light trails the pointer. Soft light behind every signed-in page is `src/components/Ambient.tsx`, CSS only. Both stand still for visitors who ask for reduced motion.
+- **How are we related?**: pick two people and a light travels the line between them, with the relationship in words ("first cousin once removed").
+- **Search** (⌘K, Ctrl+K or `/`): finds people by name or by what they are to you ("grandmother"). On the tree it flies to them; elsewhere it opens their profile.
 - **Profiles and photos**: life events, family links, photo and PDF upload with thumbnails, profile photo.
 - **Search**: fuzzy name search (handles misspellings) using Postgres trigrams.
 - **GEDCOM**: import 5.5.1 / 7.0 files with a preview, warnings and duplicate matching; export the whole tree as GEDCOM 5.5.1; full JSON backup.
@@ -68,7 +73,7 @@ Open http://localhost:3000. Create an account, start a family, then add people o
    | `SMTP_USER`, `SMTP_PASSWORD` | the account that sends email. For Gmail: the address, and an [app password](https://support.google.com/accounts/answer/185833) (needs 2-Step Verification) |
    | `SITE_ADMIN_EMAIL` | optional: the account that handles requests from the removal page; it must have confirmed that address |
    | `CRON_SECRET` | any long random string; lets Vercel start the daily run (reminders, unsent emails) |
-   | `SMTP_HOST`, `SMTP_PORT`, `EMAIL_FROM` | only for a provider other than Gmail, e.g. `smtp.resend.com`, `465`, `Family Tree <hello@your-domain>` |
+   | `SMTP_HOST`, `SMTP_PORT`, `EMAIL_FROM` | only for a provider other than Gmail, e.g. `smtp.resend.com`, `465`, `Heritage <hello@your-domain>` |
    | `APP_URL` | only if the site’s address isn’t the one Vercel gives it; used for links in emails |
 
 3. Deploy. The build runs the database migrations first (`npm run build` = migrate + `next build`), and the private photo bucket is created on the first upload.
@@ -85,9 +90,9 @@ Notes:
 src/
   app/            routes: (app)/tree, people, photos, import, settings; login; media and export handlers
   app/actions/    server actions (people, photos, GEDCOM, sign-in)
-  components/     UI, including tree/TreeCanvas.tsx (pan/zoom canvas and person panel)
+  components/     UI, including tree/TreeCanvas.tsx (camera, controls), TreeWorld.tsx (people and lines), TimeBar.tsx; Spotlight.tsx (search)
   db/             Drizzle schema and client
-  lib/            pure logic: dates.ts, gedcom.ts, tree-layout.ts, session.ts
+  lib/            pure logic: dates.ts, gedcom.ts, tree-layout.ts, camera.ts, lifetimes.ts, kinship.ts, find.ts, tint.ts, session.ts
   server/         server-only data access, relationship linking, storage, export
 drizzle/          SQL migrations
 tests/            Vitest unit tests
@@ -95,4 +100,4 @@ tests/            Vitest unit tests
 
 ## Roadmap
 
-Next phases from the blueprint: stories and photo tagging; a per-person timeline; the "How are we related?" finder; sources and citations; a printable chart.
+Next phases from the blueprint: stories and photo tagging; a per-person timeline; sources and citations; a printable chart.

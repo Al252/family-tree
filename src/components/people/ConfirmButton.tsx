@@ -27,10 +27,10 @@ export function ConfirmButton({
   return (
     <span className="inline-flex flex-wrap items-center gap-2 text-sm">
       <span className="text-ink-2">{prompt}</span>
-      <button type="button" className="btn-danger h-8 px-3" disabled={pending} onClick={() => start(() => action())}>
+      <button type="button" className="btn-danger h-10 px-3" disabled={pending} onClick={() => start(() => action())}>
         {pending ? "Working…" : confirmLabel}
       </button>
-      <button type="button" className="btn-secondary h-8 px-3" onClick={() => setAsking(false)}>
+      <button type="button" className="btn-secondary h-10 px-3" onClick={() => setAsking(false)}>
         Cancel
       </button>
     </span>

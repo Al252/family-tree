@@ -20,7 +20,7 @@ function ShareLink({ result }: { result: LinkResult }) {
   if (!result.path) return null;
   const url = origin + result.path;
   return (
-    <div className="rounded-xl border border-line bg-ground p-3">
+    <div className="rounded-2xl border border-line bg-ground p-3">
       <p className="mb-2 text-xs text-muted">{result.label}. Send it to them yourself, for example by text or email.</p>
       <div className="flex gap-2">
         <input readOnly value={url} aria-label="Link to share" className="field min-w-0 flex-1 text-xs" onFocus={(e) => e.currentTarget.select()} />

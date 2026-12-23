@@ -36,10 +36,10 @@ export function JoinRequestDecision({ userId, people }: { userId: string; people
         </select>
       </div>
       <div className="flex gap-2">
-        <button type="button" className="btn-primary h-9 px-3 text-sm" disabled={pending} onClick={() => run(true)}>
+        <button type="button" className="btn-primary h-10 px-4" disabled={pending} onClick={() => run(true)}>
           Approve
         </button>
-        <button type="button" className="btn-secondary h-9 px-3 text-sm" disabled={pending} onClick={() => run(false)}>
+        <button type="button" className="btn-secondary h-10 px-4" disabled={pending} onClick={() => run(false)}>
           Decline
         </button>
       </div>

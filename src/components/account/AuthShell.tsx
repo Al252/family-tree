@@ -1,19 +1,48 @@
 import { LegalLinks } from "@/components/legal/LegalLinks";
-import { LogoMark } from "@/components/icons";
+import { Ambient } from "@/components/Ambient";
+import { Logo } from "@/components/Logo";
+import { AuthScene } from "./AuthScene";
 
-/** The centred card used by the sign-in, sign-up and reset pages. */
-export function AuthShell({ title, wide, children }: { title?: string; wide?: boolean; children: React.ReactNode }) {
-  return (
-    <main className="dot-grid flex min-h-dvh flex-col items-center justify-center gap-5 p-6">
-      <div className={`card w-full p-8 ${wide ? "max-w-xl" : "max-w-sm"}`}>
-        <div className="mb-6 flex items-center gap-2.5 text-accent">
-          <LogoMark />
-          <span className="font-display text-xl font-semibold text-ink">Family Tree</span>
-        </div>
-        {title && <h1 className="mb-4 font-display text-2xl font-semibold">{title}</h1>}
-        {children}
+const Brand = () => <Logo height={42} />;
+
+/**
+ * The sign-in, sign-up and reset pages: the form, beside a small made-up family growing down the page.
+ * `plain` leaves out the family, for pages where someone may be asking us to remove a relative.
+ */
+export function AuthShell({ title, wide, plain, children }: { title?: string; wide?: boolean; plain?: boolean; children: React.ReactNode }) {
+  const form = (
+    <div className={`w-full ${wide ? "max-w-xl" : "max-w-[400px]"}`}>
+      <div className={`mb-9 ${plain ? "" : "lg:hidden"}`}>
+        <Brand />
       </div>
-      <LegalLinks />
+      {title && <h1 className="mb-4 text-[28px] leading-tight font-semibold tracking-tight">{title}</h1>}
+      {children}
+    </div>
+  );
+  if (plain)
+    return (
+      <main className="flex min-h-dvh flex-col items-center justify-center gap-8 bg-ground p-5 py-10">
+        <div className={`card flex w-full justify-center p-6 sm:p-8 ${wide ? "max-w-2xl" : "max-w-lg"}`}>{form}</div>
+        <LegalLinks />
+      </main>
+    );
+  return (
+    <main className="grid min-h-dvh lg:grid-cols-[1.15fr_1fr]">
+      <div className="relative isolate overflow-hidden max-lg:hidden">
+        <Ambient />
+        <AuthScene />
+        <div className="absolute top-8 left-9">
+          <Brand />
+        </div>
+        <p className="absolute bottom-10 left-9 max-w-md text-[40px] leading-[1.06] font-semibold tracking-[-0.03em] text-balance xl:text-[52px]">
+          Everyone who made you, in one place.
+        </p>
+      </div>
+      <div className="flex flex-col items-center justify-between gap-8 bg-surface p-6 py-10">
+        <span />
+        {form}
+        <LegalLinks />
+      </div>
     </main>
   );
 }

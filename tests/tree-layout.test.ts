@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FamilyGraph, layoutTree, relationshipLabel, CARD_W, CARD_H, type TreePerson, type TreeFamily } from "@/lib/tree-layout";
+import { FamilyGraph, layoutTree, CARD_W, CARD_H, type TreePerson, type TreeFamily } from "@/lib/tree-layout";
 
 const person = (id: string): TreePerson => ({ id, name: id, label: "", sex: "unknown", isLiving: true, photoUrl: null });
 
@@ -64,17 +64,6 @@ describe("layoutTree", () => {
       { id: "y", partner1Id: "b", partner2Id: null, childIds: ["a"] },
     ]);
     expect(() => layoutTree(loop, "a", { view: "hourglass" })).not.toThrow();
-  });
-});
-
-describe("relationshipLabel", () => {
-  it("names close relatives", () => {
-    expect(relationshipLabel(g, "eleanor", "thomas")).toBe("Parent");
-    expect(relationshipLabel(g, "eleanor", "walter")).toBe("Grandparent");
-    expect(relationshipLabel(g, "eleanor", "daniel")).toBe("Sibling");
-    expect(relationshipLabel(g, "eleanor", "anne")).toBe("Aunt or uncle");
-    expect(relationshipLabel(g, "eleanor", "sophie")).toBe("Cousin");
-    expect(relationshipLabel(g, "thomas", "ruth")).toBe("Partner");
   });
 });
 

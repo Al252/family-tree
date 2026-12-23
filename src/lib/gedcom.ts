@@ -292,7 +292,7 @@ export function writeGedcom(people: ExportPerson[], families: ExportFamily[], op
   const lines: string[] = [
     "0 HEAD",
     "1 SOUR FAMILY_TREE_APP",
-    "2 NAME Family Tree",
+    "2 NAME Heritage",
     `1 DATE ${now.getUTCDate()} ${months[now.getUTCMonth()]} ${now.getUTCFullYear()}`,
     "1 GEDC",
     "2 VERS 5.5.1",

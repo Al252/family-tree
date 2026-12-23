@@ -75,7 +75,7 @@ async function deliverTo(userId: string) {
     subject: one ? shorten(one.text) : `${rows.length} updates from your family tree`,
     paragraphs: [`Hello ${u.name},`, ...rows.map((r) => (one ? r.text : `• ${r.text}`))],
     action: one ? { label: "Open", path: `/notice/${one.id}` } : { label: "Open your inbox", path: "/inbox" },
-    footer: "You get this because you have a Family Tree account. You can turn off everyday emails in Settings; deadlines and account security are always sent.",
+    footer: "You get this because you have a Heritage account. You can turn off everyday emails in Settings; deadlines and account security are always sent.",
   });
   if (sent) return;
   // Leave them for the daily run to try again, a few times at most.

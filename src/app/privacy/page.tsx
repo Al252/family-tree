@@ -30,7 +30,7 @@ export default function PrivacyPage() {
       <h2>If you have an account</h2>
       <ul>
         <li>Your name, email address and password. The password is stored scrambled, so we can’t read it.</li>
-        <li>When you last signed in, your email settings, the families you belong to, your role in each, and which person on the tree is you.</li>
+        <li>When you last signed in, your email settings, the background you picked, the families you belong to, your role in each, and which person on the tree is you.</li>
         <li>What you write when you ask to join a family, edits you send for approval, votes on a change of family head, and your notices.</li>
         <li>Whatever you add to a tree.</li>
       </ul>

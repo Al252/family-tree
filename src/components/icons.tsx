@@ -9,7 +9,7 @@ function base({ size = 18, ...rest }: P) {
     viewBox: "0 0 24 24",
     fill: "none",
     stroke: "currentColor",
-    strokeWidth: 2,
+    strokeWidth: 1.8,
     strokeLinecap: "round" as const,
     strokeLinejoin: "round" as const,
     "aria-hidden": true,
@@ -47,12 +47,39 @@ export const FitIcon = (p: P) => (
 export const CloseIcon = (p: P) => (
   <svg {...base(p)}><path d="M6 6l12 12M18 6 6 18" /></svg>
 );
-export const LogoMark = (p: P) => (
-  <svg {...base({ size: 28, strokeWidth: 1.8, ...p })}><circle cx="12" cy="5" r="2.5" /><circle cx="5" cy="19" r="2.5" /><circle cx="19" cy="19" r="2.5" /><path d="M12 7.5v5M5 16.5v-4h14v4" /></svg>
+export const PathIcon = (p: P) => (
+  <svg {...base(p)}><circle cx="5" cy="19" r="2.5" /><circle cx="19" cy="5" r="2.5" /><path d="M7.5 19H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h7.5" /></svg>
+);
+export const TimeIcon = (p: P) => (
+  <svg {...base(p)}><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.4" /><path d="M3.5 4v4.4h4.4M12 7.5V12l3 2" /></svg>
+);
+export const FocusIcon = (p: P) => (
+  <svg {...base(p)}><circle cx="12" cy="12" r="3" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3" /></svg>
+);
+export const EditIcon = (p: P) => (
+  <svg {...base(p)}><path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 0l.5.5a2.1 2.1 0 0 1 0 3L8.500 19 4 20zM14.500 6l3.500 3.500" /></svg>
+);
+export const PersonIcon = (p: P) => (
+  <svg {...base(p)}><circle cx="12" cy="8" r="4" /><path d="M4.500 20.500c.9-4 3.900-6 7.500-6s6.600 2 7.500 6" /></svg>
+);
+export const ChevronIcon = (p: P) => (
+  <svg {...base(p)}><path d="m9 5 7 7-7 7" /></svg>
+);
+export const RunIcon = (p: P) => (
+  <svg {...base(p)}><path d="M8 5.200v13.600a.6.6 0 0 0 .9.500l10.800-6.800a.6.6 0 0 0 0-1L8.900 4.700a.6.6 0 0 0-.9.500z" fill="currentColor" /></svg>
+);
+export const PauseIcon = (p: P) => (
+  <svg {...base(p)}><path d="M8.500 5.500v13M15.500 5.500v13" strokeWidth="3.400" /></svg>
 );
 export const CrownIcon = (p: P) => (
   <svg {...base(p)}><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5L3 8z" /></svg>
 );
 export const BellIcon = (p: P) => (
   <svg {...base(p)}><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8" /><path d="M10.3 20a1.9 1.9 0 0 0 3.4 0" /></svg>
+);
+export const PaletteIcon = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.4 0 2-.9 2-1.9 0-1.3-1-1.6-1-2.7 0-.9.7-1.5 1.7-1.5h2.1c2.2 0 3.7-1.5 3.7-3.7 0-4-3.8-7.2-8.5-7.2Z" />
+    <path d="M7.7 12h.01M9.6 8.2h.01M14.2 7.7h.01" strokeWidth={2.6} />
+  </svg>
 );

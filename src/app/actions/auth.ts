@@ -261,7 +261,7 @@ export async function confirmEmail(token: string): Promise<AuthState> {
       trySendEmail({
         to: result.old,
         subject: "Your email address was changed",
-        paragraphs: ["The email address on your Family Tree account was changed, so this address no longer works for signing in."],
+        paragraphs: ["The email address on your Heritage account was changed, so this address no longer works for signing in."],
         footer: "If this wasn’t you, reply to this email straight away.",
       }),
     );
@@ -294,7 +294,7 @@ export async function sendTestEmail(): Promise<AuthState> {
   if (!(await isSiteOwner(user.id))) return { error: "Only the site’s owner can do this." };
   if (!(await allow("testEmailUser", user.id))) return { error: TOO_MANY };
   try {
-    await sendEmail({ to: user.email, subject: "Email is working", paragraphs: ["This is the test you asked for. Family Tree can send email."] });
+    await sendEmail({ to: user.email, subject: "Email is working", paragraphs: ["This is the test you asked for. Heritage can send email."] });
   } catch (e) {
     return { error: `It didn’t send: ${e instanceof Error ? e.message : "unknown error"}` };
   }
@@ -315,7 +315,7 @@ export async function deleteMyAccount(_prev: AuthState, fd: FormData): Promise<A
       await trySendEmail({
         to: user.email,
         subject: "Your account was deleted",
-        paragraphs: ["Your Family Tree account has been deleted, as you asked. You won’t get any more emails from us."],
+        paragraphs: ["Your Heritage account has been deleted, as you asked. You won’t get any more emails from us."],
       });
     }
     await deleteQueuedFiles();
@@ -351,7 +351,7 @@ function tellPasswordChanged(user: typeof users.$inferSelect) {
     trySendEmail({
       to: user.email,
       subject: "Your password was changed",
-      paragraphs: ["The password for your Family Tree account was just changed, and other devices were signed out."],
+      paragraphs: ["The password for your Heritage account was just changed, and other devices were signed out."],
       action: { label: "This wasn’t me", path: "/forgot" },
       footer: "If this was you, there is nothing to do.",
     }),

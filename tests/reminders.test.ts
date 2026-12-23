@@ -34,7 +34,7 @@ describe("email", () => {
       host: "smtp.gmail.com",
       port: 465,
       password: "abcdefghijklmnop",
-      from: "Family Tree <a@gmail.com>",
+      from: "Heritage <a@gmail.com>",
     });
   });
 

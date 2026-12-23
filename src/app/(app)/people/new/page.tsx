@@ -1,9 +1,11 @@
 import { Suspense } from "react";
+import { Loading } from "@/components/PageHeader";
 import { ViewOnlyNotice } from "@/components/account/ViewOnly";
 import { hasRole, requirePageUser } from "@/server/auth";
 import { notFound } from "next/navigation";
 import { createPerson } from "@/app/actions/people";
-import { EMPTY_PERSON, PersonForm } from "@/components/people/PersonForm";
+import { PersonForm } from "@/components/people/PersonForm";
+import { EMPTY_PERSON } from "@/lib/person-form";
 import { FamilyGraph } from "@/lib/tree-layout";
 import { RELATIONS, type Relation } from "@/server/relations";
 import { getTree, loadGraph } from "@/server/tree";
@@ -62,8 +64,8 @@ async function NewPersonContent({ searchParams }: { searchParams: PageProps<"/pe
 
   return (
     <>
-      <h1 className="font-display text-2xl font-semibold md:text-[28px]">{title}</h1>
-      <div className="card mt-6 p-5 md:p-8">
+      <h1 className="title-1 text-center">{title}</h1>
+      <div className="mt-8">
         <PersonForm
           action={createPerson}
           initial={initial}
@@ -74,8 +76,8 @@ async function NewPersonContent({ searchParams }: { searchParams: PageProps<"/pe
           cancelHref={anchor ? `/tree?focus=${anchor.id}` : "/tree"}
           extra={
             !me.personId ? (
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" name="me" value="1" defaultChecked={addingMe || !data.people.length} className="h-4 w-4 accent-[var(--color-accent)]" />
+              <label className="flex cursor-pointer flex-row-reverse items-center justify-between gap-4 rounded-2xl bg-surface p-4">
+                <input type="checkbox" name="me" value="1" defaultChecked={addingMe || !data.people.length} />
                 This is me: link this person to my account
               </label>
             ) : undefined
@@ -88,8 +90,8 @@ async function NewPersonContent({ searchParams }: { searchParams: PageProps<"/pe
 
 export default function NewPersonPage(props: PageProps<"/people/new">) {
   return (
-    <main className="mx-auto w-full max-w-3xl p-4 md:p-8">
-      <Suspense fallback={<p className="text-muted">Loading…</p>}>
+    <main className="mx-auto w-full max-w-2xl px-4 pt-8 pb-16 md:px-8 md:pt-12">
+      <Suspense fallback={<Loading />}>
         <NewPersonContent searchParams={props.searchParams} />
       </Suspense>
     </main>

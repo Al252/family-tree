@@ -2,21 +2,20 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CrownIcon, PeopleIcon, PhotoIcon, SettingsIcon, TransferIcon, TreeIcon } from "./icons";
+import { Suspense } from "react";
+import { useThumb } from "@/lib/use-thumb";
+import { CrownIcon, PeopleIcon, PhotoIcon, SettingsIcon, TreeIcon } from "./icons";
 
 const LINKS = [
   { href: "/tree", label: "Tree", Icon: TreeIcon },
   { href: "/people", label: "People", Icon: PeopleIcon },
   { href: "/photos", label: "Photos", Icon: PhotoIcon },
-  { href: "/family", label: "Family heads", Icon: CrownIcon },
-  { href: "/import", label: "Import / export", Icon: TransferIcon },
+  { href: "/family", label: "Family heads", short: "Heads", Icon: CrownIcon },
   { href: "/settings", label: "Settings", Icon: SettingsIcon },
 ];
 
-import { Suspense } from "react";
-
-/** Nav with the current page highlighted. Reading the URL is dynamic, so it streams in behind a plain fallback. */
-export function NavLinks({ variant }: { variant: "side" | "bottom" }) {
+/** Main navigation, along the top or as a floating bar on phones. Reading the URL is dynamic, so it streams in behind a plain fallback. */
+export function NavLinks({ variant }: { variant: "top" | "bottom" }) {
   return (
     <Suspense fallback={<NavList variant={variant} path="" />}>
       <CurrentNav variant={variant} />
@@ -24,44 +23,35 @@ export function NavLinks({ variant }: { variant: "side" | "bottom" }) {
   );
 }
 
-function CurrentNav({ variant }: { variant: "side" | "bottom" }) {
+function CurrentNav({ variant }: { variant: "top" | "bottom" }) {
   return <NavList variant={variant} path={usePathname()} />;
 }
 
-function NavList({ variant, path }: { variant: "side" | "bottom"; path: string }) {
-  const active = (href: string) => path === href || path.startsWith(href + "/");
-  if (variant === "bottom") {
-    return (
-      <nav aria-label="Main" className="grid grid-cols-6 border-t border-line bg-surface md:hidden">
-        {LINKS.map(({ href, label, Icon }) => (
+function NavList({ variant, path }: { variant: "top" | "bottom"; path: string }) {
+  const current = LINKS.find(({ href }) => path === href || path.startsWith(href + "/"))?.href ?? "";
+  const { box, thumb } = useThumb(current);
+  const top = variant === "top";
+  return (
+    <nav aria-label="Main">
+      <div ref={box} className={top ? "relative isolate flex items-center" : "glass relative isolate grid grid-cols-5 rounded-[26px] p-1"}>
+        <span ref={thumb} aria-hidden="true" className={`thumb bg-ink/8 ${top ? "rounded-full" : "rounded-[22px]"}`} />
+        {LINKS.map(({ href, label, short, Icon }) => (
           <Link
             key={href}
             href={href}
-            aria-current={active(href) ? "page" : undefined}
-            className={`flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] ${active(href) ? "font-semibold text-accent" : "text-muted"}`}
+            data-active={href === current || undefined}
+            aria-current={href === current ? "page" : undefined}
+            className={
+              top
+                ? "press flex h-10 items-center rounded-full px-4 text-[15px] font-medium text-ink-2 hover:text-ink data-active:text-ink"
+                : "press flex h-14 flex-col items-center justify-center gap-0.5 rounded-[22px] text-[13px] font-medium text-ink-2 data-active:text-accent"
+            }
           >
-            <Icon />
-            {label.split(" ")[0]}
+            {!top && <Icon size={22} />}
+            {top ? label : (short ?? label)}
           </Link>
         ))}
-      </nav>
-    );
-  }
-  return (
-    <nav aria-label="Main" className="flex flex-col gap-1">
-      {LINKS.map(({ href, label, Icon }) => (
-        <Link
-          key={href}
-          href={href}
-          aria-current={active(href) ? "page" : undefined}
-          className={`flex h-11 items-center gap-2.5 rounded-[10px] px-3 text-sm ${
-            active(href) ? "bg-accent-soft font-semibold text-accent-strong" : "text-ink-2 hover:bg-ground"
-          }`}
-        >
-          <Icon />
-          {label}
-        </Link>
-      ))}
+      </div>
     </nav>
   );
 }

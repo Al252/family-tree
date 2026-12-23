@@ -95,7 +95,7 @@ export async function createPerson(_prev: FormState, fd: FormData): Promise<Form
   revalidatePath("/", "layout");
   if (outcome.queued) redirect(`/people/${of}?pending=1`);
   const newId = outcome.result!;
-  redirect(of ? `/tree?focus=${of}&selected=${newId}` : `/tree?focus=${newId}`);
+  redirect(of ? `/tree?focus=${of}${existingId ? `&selected=${newId}` : `&new=${newId}`}` : `/tree?focus=${newId}&new=${newId}`);
 }
 
 export async function updatePerson(id: string, _prev: FormState, fd: FormData): Promise<FormState> {

@@ -184,6 +184,8 @@ export const users = pgTable("users", {
   emailNotices: boolean("email_notices").notNull().default(true),
   /** Everyday notices are bundled: at most one email an hour. */
   lastNoticeEmailAt: timestamp("last_notice_email_at", { withTimezone: true }),
+  /** The background they picked, as "pattern.colour" (src/lib/look.ts). Null: the usual one. */
+  look: text("look"),
   /** The family this person is looking at (they can belong to several). */
   currentTreeId: uuid("current_tree_id").references((): AnyPgColumn => trees.id, { onDelete: "set null" }),
   /** Bumped to sign the user out everywhere (password change, removal of access). */

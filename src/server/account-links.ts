@@ -20,7 +20,7 @@ export async function sendConfirmation(userId: string, email: string) {
   await sendEmail({
     to: email,
     subject: "Confirm your email address",
-    paragraphs: ["Someone used this address for a Family Tree account. If that was you, confirm it to find your family or start a new one, and to get notices by email."],
+    paragraphs: ["Someone used this address for a Heritage account. If that was you, confirm it to find your family or start a new one, and to get notices by email."],
     action: { label: "Confirm email", path: `/confirm/${token}` },
     footer: `This link works once, for ${CONFIRM_DAYS} days. If it wasn’t you, ignore this email.`,
   });
@@ -36,7 +36,7 @@ export async function sendPasswordReset(email: string) {
   await trySendEmail({
     to: email,
     subject: "Reset your password",
-    paragraphs: ["Someone asked to reset the password for your Family Tree account. If that was you, choose a new one here."],
+    paragraphs: ["Someone asked to reset the password for your Heritage account. If that was you, choose a new one here."],
     action: { label: "Choose a new password", path: `/reset/${token}` },
     footer: "This link works once, for 1 hour. If it wasn’t you, ignore this email: your password has not changed.",
   });

@@ -4,7 +4,7 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
 import { requirePageUser } from "@/server/auth";
-import { inferLiving, lifeSpanLabel } from "@/lib/dates";
+import { inferLiving, lifeSpanLabel, yearOf } from "@/lib/dates";
 import type { TreeFamily, TreePerson } from "@/lib/tree-layout";
 
 const { trees, people, families, familyChildren, events, media, mediaPeople } = schema;
@@ -48,7 +48,7 @@ async function vitalEvents(treeId: string) {
 }
 
 export interface GraphData {
-  people: (TreePerson & { birthPlace: string | null; birthText: string | null })[];
+  people: (TreePerson & { birthPlace: string | null; birthText: string | null; birthYear: number | null; deathYear: number | null })[];
   families: TreeFamily[];
 }
 
@@ -86,6 +86,8 @@ export const loadGraph = cache(async (treeId: string): Promise<GraphData> => {
         photoUrl: p.profileMediaId ? mediaUrl(p.profileMediaId) : null,
         birthPlace: v?.birth?.place ?? null,
         birthText: v?.birth?.dateText ?? null,
+        birthYear: yearOf(v?.birth?.dateText),
+        deathYear: yearOf(v?.death?.dateText),
       };
     }),
     families: fams.map((f) => ({

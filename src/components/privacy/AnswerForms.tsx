@@ -12,13 +12,13 @@ export function MatchActions({ requestId, personId, asked, canRemove }: { reques
       {asked ? (
         <span className="text-xs text-muted">Family asked</span>
       ) : (
-        <RunButton action={askFamilyAbout.bind(null, requestId, personId)} label="Ask the family" className="btn-secondary h-9 px-3 text-sm" />
+        <RunButton action={askFamilyAbout.bind(null, requestId, personId)} label="Ask the family" className="btn-secondary h-10 px-4" />
       )}
       {canRemove &&
         (sure ? (
           <>
             <RunButton action={removePersonFor.bind(null, requestId, personId)} label="Yes, delete for good" className="btn-danger h-9 px-3 text-sm" />
-            <button type="button" className="btn-secondary h-9 px-3 text-sm" onClick={() => setSure(false)}>
+            <button type="button" className="btn-secondary h-10 px-4" onClick={() => setSure(false)}>
               Cancel
             </button>
           </>

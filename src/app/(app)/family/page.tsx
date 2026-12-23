@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { Loading, Page, PageHeader } from "@/components/PageHeader";
 import { and, eq, inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { Avatar } from "@/components/Avatar";
 import { CreateBranchForm } from "@/components/family/CreateBranchForm";
 import { requirePageUser } from "@/server/auth";
 import { leadersOf, loadBranches } from "@/server/governance";
@@ -22,13 +24,29 @@ async function Content() {
     ? await db
         .select({ branchId: schema.changeRequests.branchId })
         .from(schema.changeRequests)
-        .where(and(eq(schema.changeRequests.status, "pending"), inArray(schema.changeRequests.branchId, list.map((b) => b.id))))
+        .where(
+          and(
+            eq(schema.changeRequests.status, "pending"),
+            inArray(
+              schema.changeRequests.branchId,
+              list.map((b) => b.id),
+            ),
+          ),
+        )
     : [];
   const open = list.length
     ? await db
         .select({ branchId: schema.successions.branchId })
         .from(schema.successions)
-        .where(and(inArray(schema.successions.status, ["voting", "awaiting_heads"]), inArray(schema.successions.branchId, list.map((b) => b.id))))
+        .where(
+          and(
+            inArray(schema.successions.status, ["voting", "awaiting_heads"]),
+            inArray(
+              schema.successions.branchId,
+              list.map((b) => b.id),
+            ),
+          ),
+        )
     : [];
 
   // Outer branches first, then the ones nested inside them.
@@ -39,13 +57,13 @@ async function Content() {
 
   return (
     <>
-      <p className="mt-1 max-w-2xl text-sm text-muted">
-        A branch is an ancestor with their partners and all their descendants. Its family head, and a second they choose, approve
-        edits to anyone in it. Heads of a bigger branch can also approve edits in the smaller branches inside it.
+      <p className="-mt-3 max-w-2xl text-muted">
+        A branch is an ancestor with their partners and all their descendants. Its family head, and a second they choose, approve edits to
+        anyone in it. Heads of a bigger branch can also approve edits in the smaller branches inside it.
       </p>
 
       {!me.personId && (
-        <div className="card mt-6 flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="card flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm">Link your account to yourself on the tree to take part in your branch.</p>
           <Link href="/me" className="btn-primary">
             Find yourself
@@ -54,7 +72,9 @@ async function Content() {
       )}
 
       <section className="mt-6 flex flex-col gap-3">
-        {sorted.length === 0 && <div className="card p-6 text-sm text-muted">No branches yet. Everyone with editor access can edit anyone directly.</div>}
+        {sorted.length === 0 && (
+          <div className="card p-6 text-sm text-muted">No branches yet. Everyone with editor access can edit anyone directly.</div>
+        )}
         {sorted.map((b) => {
           const root = graph.people.get(b.rootPersonId);
           const head = nameOfUser(b.headUserId);
@@ -67,21 +87,33 @@ async function Content() {
             <Link
               key={b.id}
               href={headPerson ? `/people/${headPerson}` : `/family/${b.id}`}
-              className="card flex flex-col gap-1 p-5 hover:border-accent/50"
+              className="card flex items-center gap-4 p-4 press md:p-5"
               style={{ marginLeft: `${Math.min(depth(b), 4) * 24}px` }}
             >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-semibold">{root?.name ?? "Unknown"} branch</h2>
-                <div className="flex flex-wrap gap-2 text-xs">
-                  {mine && <span className="rounded-full bg-accent-soft px-2 py-0.5 font-medium text-accent-strong">You lead this</span>}
-                  {n > 0 && <span className="rounded-full bg-amber-50 px-2 py-0.5 font-medium text-amber-800">{n} waiting for approval</span>}
-                  {open.some((o) => o.branchId === b.id) && <span className="rounded-full bg-sky-50 px-2 py-0.5 font-medium text-sky-800">Change of head under way</span>}
+              <span className="flex shrink-0 items-end">
+                <Avatar name={head ?? root?.name ?? "?"} photoUrl={graph.people.get(headPerson ?? "")?.photoUrl} size={68} />
+                {second && (
+                  <span className="-ml-5 rounded-full ring-4 ring-surface">
+                    <Avatar name={second} size={42} />
+                  </span>
+                )}
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col gap-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="title-2">{root?.name ?? "Unknown"} branch</h2>
+                  <div className="flex flex-wrap gap-2 text-xs">
+                    {mine && <span className="chip bg-accent-soft text-accent-strong">You lead this</span>}
+                    {n > 0 && <span className="chip bg-notice text-notice-ink">{n} waiting for approval</span>}
+                    {open.some((o) => o.branchId === b.id) && (
+                      <span className="chip bg-fill text-ink-2">Change of head under way</span>
+                    )}
+                  </div>
                 </div>
-              </div>
-              <p className="text-sm text-muted">
-                {b.members.size} {b.members.size === 1 ? "person" : "people"} · Head: {head ?? "nobody yet"}
-                {second && ` · Second: ${second}`}
-              </p>
+                <p className="text-sm text-muted">
+                  {b.members.size} {b.members.size === 1 ? "person" : "people"} · Head: {head ?? "nobody yet"}
+                  {second && ` · Second: ${second}`}
+                </p>
+              </span>
             </Link>
           );
         })}
@@ -89,7 +121,7 @@ async function Content() {
 
       {canCreate && data && (
         <section className="card mt-8 p-6">
-          <h2 className="mb-3 text-lg font-semibold">Create a branch</h2>
+          <h2 className="mb-3 title-2">Create a branch</h2>
           <CreateBranchForm
             people={data.people
               .filter((p) => !list.some((b) => b.rootPersonId === p.id))
@@ -107,11 +139,13 @@ async function Content() {
 
 export default function FamilyPage() {
   return (
-    <main className="mx-auto w-full max-w-4xl p-4 md:p-8">
-      <h1 className="font-display text-2xl font-semibold md:text-[28px]">Family heads</h1>
-      <Suspense fallback={<p className="mt-6 text-muted">Loading…</p>}>
-        <Content />
-      </Suspense>
-    </main>
+    <Page>
+      <PageHeader title="Family heads" />
+      <div>
+        <Suspense fallback={<Loading />}>
+          <Content />
+        </Suspense>
+      </div>
+    </Page>
   );
 }
