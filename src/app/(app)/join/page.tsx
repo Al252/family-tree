@@ -1,8 +1,8 @@
 import { Suspense } from "react";
 import { eq, sql } from "drizzle-orm";
 import { cancelJoinRequest, switchFamily } from "@/app/actions/join";
-import { ClaimFamilyForm, JoinRequestForm, StartFamilyForm } from "@/components/family/JoinForms";
-import { familyPasswordSet } from "@/lib/session";
+import { JoinRequestForm, StartFamilyForm } from "@/components/family/JoinForms";
+import { UnclaimedTree } from "@/components/family/UnclaimedTree";
 import { RunButton } from "@/components/family/RunButton";
 import { db, schema } from "@/db";
 import { ConfirmEmailPanel } from "@/components/account/EmailForms";
@@ -74,15 +74,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/join">["sea
         </section>
       )}
 
-      {orphans.length > 0 && familyPasswordSet() && (
-        <section className="card border-accent/40 p-6">
-          <h2 className="text-lg font-semibold">Set up this site’s existing family tree</h2>
-          <p className="mt-1 mb-4 text-sm text-muted">
-            A family tree from before accounts has no owner yet. If you set up this site, enter the old family password to become its owner.
-          </p>
-          <ClaimFamilyForm />
-        </section>
-      )}
+      <UnclaimedTree />
 
       {mustConfirm ? (
         <ConfirmEmailPanel email={me.email} />
