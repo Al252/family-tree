@@ -3,9 +3,10 @@ import { and, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from "drizzle-orm
 import { db, schema } from "@/db";
 import type { Succession } from "@/db/schema";
 import { deadlineLabel, dueReminder } from "@/lib/reminders";
-import { successionMode, tallyVotes } from "@/lib/branches";
+import { claimOutcome, successionMode, tallyVotes } from "@/lib/branches";
 import type { SessionUser } from "@/server/auth";
 import { eligibleMembers, leadersOf, loadBranchesFresh, type BranchWithMembers } from "@/server/governance";
+import { familyAccounts } from "@/server/members";
 import { notify } from "@/server/notices";
 
 /**
@@ -14,16 +15,21 @@ import { notify } from "@/server/notices";
  * The pool is everyone eligible in the branch (an editor or owner linked to a person in it) other than
  * the current head and second.
  * - One person in the pool: they can claim the role.
- * - Several: any of them can call a vote. Everyone in the pool votes for anyone in the pool, for 7 days
+ * - Several: any of them can call a vote. Everyone in the pool votes for anyone in the pool, for 3 days
  *   or until all have voted. Most votes wins; a tie goes to whoever reached the count first.
  * Either way the result then waits on the current head and second, who are notified and can accept or
- * reject it. If neither answers within 7 days, it takes effect, and they then have 3 more days to revoke it
- * and take back control. If the branch has no head or second, it takes effect at once.
+ * reject it. If neither answers within 3 days, it takes effect, and they then have 2 more days to revoke it
+ * and take back control.
+ *
+ * Someone who puts themselves forward also needs the branch: everyone else linked to a person in it (any role)
+ * is asked to approve or reject within the same 3 days. A majority decides (see claimOutcome); if nobody
+ * answers, it stands. Their answers are stored as votes: one for the claimant approves, one for themselves rejects.
+ * A result with nobody to ask (no head, second or other member) takes effect at once.
  */
 
-export const WINDOW_DAYS = 7;
+export const WINDOW_DAYS = 3;
 /** After a change takes effect because nobody answered, the previous head and second can still take it back. */
-export const REVOKE_DAYS = 3;
+export const REVOKE_DAYS = 2;
 const { branches, successions, successionVotes, users } = schema;
 /** A change of head has deadlines, so these are always emailed straight away. */
 const notifyImportant = (treeId: string, ids: (string | null | undefined)[], text: string, href: string) => notify(treeId, ids, text, href, { important: true });
@@ -52,6 +58,21 @@ async function getBranch(treeId: string, branchId: string) {
   const b = list.find((x) => x.id === branchId);
   if (!b) throw new Error("That branch no longer exists.");
   return b;
+}
+
+/** Who is asked to approve a claim: everyone linked to a person in the branch, apart from the claimant, head and second. */
+export async function claimVoters(treeId: string, b: BranchWithMembers, candidateId: string | null) {
+  const leaders = leadersOf(b);
+  return (await familyAccounts(treeId)).filter((u) => u.personId && b.members.has(u.personId) && u.id !== candidateId && !leaders.includes(u.id));
+}
+
+/** A claim's answers so far, from the people who may still answer. */
+export async function claimTally(treeId: string, b: BranchWithMembers, s: Pick<Succession, "id" | "candidateUserId">) {
+  const voters = await claimVoters(treeId, b, s.candidateUserId);
+  const ids = new Set(voters.map((v) => v.id));
+  const votes = (await db.select().from(successionVotes).where(eq(successionVotes.successionId, s.id))).filter((v) => ids.has(v.voterUserId));
+  const approvals = votes.filter((v) => v.candidateUserId === s.candidateUserId).length;
+  return { voters, votes, approvals, rejections: votes.length - approvals };
 }
 
 /** Hand the result to the current head and second, or apply it at once if there are none. */
@@ -158,8 +179,48 @@ export async function claimHeadship(user: SessionUser, treeId: string, branchId:
   const pool = await successionPool(treeId, b);
   if (!pool.some((u) => u.id === user.id)) throw new Error("Only someone linked to a person in this branch (and not already its head or second) can do this.");
   if (successionMode(pool.length) !== "claim") throw new Error("Several people could lead this branch, so start a vote instead.");
-  const [s] = await db.insert(successions).values({ branchId: b.id, kind: "claim", status: "awaiting_heads", startedBy: user.id, candidateUserId: user.id }).returning();
-  await awaitHeads(treeId, b, s, user.id);
+  const voters = await claimVoters(treeId, b, user.id);
+  if (!leadersOf(b).length && !voters.length) {
+    const [s] = await db.insert(successions).values({ branchId: b.id, kind: "claim", status: "awaiting_heads", startedBy: user.id, candidateUserId: user.id }).returning();
+    await complete(treeId, b, s.id, user.id, null, "There was nobody else in the branch to ask, so it took effect at once.");
+    return;
+  }
+  await db.insert(successions).values({
+    branchId: b.id,
+    kind: "claim",
+    status: "awaiting_heads",
+    startedBy: user.id,
+    candidateUserId: user.id,
+    objectionEndsAt: later(WINDOW_DAYS),
+  });
+  const name = await branchName(treeId, b);
+  await notifyImportant(
+    treeId,
+    voters.map((v) => v.id),
+    `${user.name} put themselves forward as head of the ${name} branch. Approve or reject within ${WINDOW_DAYS} days. If nobody answers, it stands.`,
+    `/family/${b.id}`,
+  );
+  await notifyImportant(
+    treeId,
+    leadersOf(b),
+    `${user.name} is set to become head of the ${name} branch. Accept or reject within ${WINDOW_DAYS} days, or it takes effect.`,
+    `/family/${b.id}`,
+  );
+}
+
+/** A member of the branch approves or rejects someone who put themselves forward. They can change their answer until it settles. */
+export async function answerClaim(user: SessionUser, treeId: string, successionId: string, approve: boolean) {
+  const [s] = await db.select().from(successions).where(eq(successions.id, successionId));
+  if (!s || s.kind !== "claim" || s.status !== "awaiting_heads" || !s.candidateUserId) throw new Error("There is nothing to answer here any more.");
+  const b = await getBranch(treeId, s.branchId);
+  const voters = await claimVoters(treeId, b, s.candidateUserId);
+  if (!voters.some((v) => v.id === user.id)) throw new Error("Only people in this branch can answer this.");
+  const choice = approve ? s.candidateUserId : user.id;
+  await db
+    .insert(successionVotes)
+    .values({ successionId, voterUserId: user.id, candidateUserId: choice })
+    .onConflictDoUpdate({ target: [successionVotes.successionId, successionVotes.voterUserId], set: { candidateUserId: choice, createdAt: new Date() } });
+  await settleSuccession(treeId, s.id);
 }
 
 export async function startElection(user: SessionUser, treeId: string, branchId: string) {
@@ -250,6 +311,29 @@ async function settleSuccession(treeId: string, successionId: string) {
       return;
     }
     await awaitHeads(treeId, b, s, winner);
+  } else if (s.status === "awaiting_heads" && s.kind === "claim" && s.candidateUserId) {
+    const t = await claimTally(treeId, b, s);
+    const timeUp = !!s.objectionEndsAt && s.objectionEndsAt.getTime() <= now;
+    const result = claimOutcome({ asked: t.voters.length, approvals: t.approvals, rejections: t.rejections, timeUp, hasLeaders: leadersOf(b).length > 0 });
+    const counted = `${t.approvals} approved, ${t.rejections} rejected`;
+    if (result === "approved") {
+      const why = !t.votes.length ? `Nobody answered within ${WINDOW_DAYS} days, so it took effect.` : `The branch approved (${counted}).`;
+      await complete(treeId, b, s.id, s.candidateUserId, null, why, { revocable: timeUp });
+    } else if (result === "rejected") {
+      const done = await db
+        .update(successions)
+        .set({ status: "rejected", resolvedAt: new Date(), outcome: `The branch rejected it (${counted}).` })
+        .where(and(eq(successions.id, s.id), eq(successions.status, "awaiting_heads")))
+        .returning({ id: successions.id });
+      if (done.length) {
+        await notifyImportant(
+          treeId,
+          [s.candidateUserId, ...t.voters.map((v) => v.id), ...leadersOf(b)],
+          `The ${await branchName(treeId, b)} branch rejected the change of head (${counted}).`,
+          `/family/${b.id}`,
+        );
+      }
+    }
   } else if (s.status === "awaiting_heads" && s.objectionEndsAt && s.objectionEndsAt.getTime() <= now && s.candidateUserId) {
     await complete(treeId, b, s.id, s.candidateUserId, null, `Nobody answered within ${WINDOW_DAYS} days, so it took effect.`, { revocable: true });
   }
@@ -288,8 +372,8 @@ export async function treesWithOpenSuccessions() {
 }
 
 /**
- * Remind whoever a deadline is waiting on: the head and second 3 days and 1 day before a change takes effect,
- * people who haven't voted 2 days before a vote closes, and previous leaders on their last day to revoke.
+ * Remind whoever a deadline is waiting on, on the last daily run that still leaves time to act: the head and second
+ * before a change takes effect, people who haven't answered or voted, and previous leaders before the revoke window closes.
  * Call after settling, so nothing overdue is reminded about.
  */
 export async function remindDeadlines(treeId: string) {
@@ -316,6 +400,16 @@ export async function remindDeadlines(treeId: string) {
       await notifyImportant(treeId, pool.map((u) => u.id).filter((id) => !voted.has(id)), `You haven’t voted for the new head of the ${name} branch yet. Voting closes on ${by}.`, `/family/${b.id}`);
     } else if (s.status === "awaiting_heads") {
       await notifyImportant(treeId, leadersOf(b), `Reminder: ${who} becomes head of the ${name} branch on ${by} unless you reject it before then.`, `/family/${b.id}`);
+      if (s.kind === "claim") {
+        const t = await claimTally(treeId, b, s);
+        const answered = new Set(t.votes.map((v) => v.voterUserId));
+        await notifyImportant(
+          treeId,
+          t.voters.map((v) => v.id).filter((id) => !answered.has(id)),
+          `${who} put themselves forward as head of the ${name} branch. Approve or reject by ${by}, or it stands.`,
+          `/family/${b.id}`,
+        );
+      }
     } else {
       await notifyImportant(
         treeId,

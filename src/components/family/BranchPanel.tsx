@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, desc, eq } from "drizzle-orm";
-import { answerSuccession, callVote, cancelChangeOfHead, claimHead, deleteBranch, revokeChangeOfHead, setLeader, stepDown, vote } from "@/app/actions/family";
+import { answerHeadClaim, answerSuccession, callVote, cancelChangeOfHead, claimHead, deleteBranch, revokeChangeOfHead, setLeader, stepDown, vote } from "@/app/actions/family";
 import { ConfirmButton } from "@/components/people/ConfirmButton";
 import { ChangeList } from "@/components/family/ChangeList";
 import { LeaderSelect } from "@/components/family/LeaderSelect";
@@ -10,7 +10,7 @@ import { db, schema } from "@/db";
 import { successionMode, tallyVotes } from "@/lib/branches";
 import { requirePageUser } from "@/server/auth";
 import { canApproveIn, eligibleMembers, leadersOf, loadBranches } from "@/server/governance";
-import { REVOKE_DAYS, WINDOW_DAYS, openSuccession, revocableSuccession, settleDueSuccessions, successionPool } from "@/server/succession";
+import { REVOKE_DAYS, WINDOW_DAYS, claimTally, openSuccession, revocableSuccession, settleDueSuccessions, successionPool } from "@/server/succession";
 import { familyAccounts } from "@/server/members";
 import { getTree } from "@/server/tree";
 
@@ -55,6 +55,11 @@ export async function BranchPanel({ branchId: id, onProfile = false }: { branchI
   const votes = succession?.status === "voting" ? await db.select().from(schema.successionVotes).where(eq(schema.successionVotes.successionId, succession.id)) : [];
   const myVote = votes.find((v) => v.voterUserId === me.id)?.candidateUserId;
   const { counts } = tallyVotes(votes);
+  // Someone who put themselves forward: the branch's members approve or reject.
+  const claim = succession?.kind === "claim" && succession.status === "awaiting_heads" ? await claimTally(tree.id, b, succession) : null;
+  const canAnswerClaim = !!claim?.voters.some((v) => v.id === me.id);
+  const myAnswer = claim?.votes.find((v) => v.voterUserId === me.id);
+  const iApproved = myAnswer ? myAnswer.candidateUserId === succession?.candidateUserId : null;
 
   const history = await db
     .select()
@@ -196,13 +201,40 @@ export async function BranchPanel({ branchId: id, onProfile = false }: { branchI
               </>
             ) : (
               <>
-                <p className="text-sm">
-                  <span className="font-semibold">{userName(succession.candidateUserId)}</span>{" "}
-                  {succession.kind === "claim" ? "put themselves forward" : "won the vote"} to become head. It takes effect on{" "}
-                  {fmt(succession.objectionEndsAt)} unless the current head or second rejects it. After that, they have {REVOKE_DAYS} more days to
-                  revoke it.
-                </p>
-                {(leadersOf(b).includes(me.id) || me.role === "owner") && (
+                {claim ? (
+                  <>
+                    <p className="text-sm">
+                      <span className="font-semibold">{userName(succession.candidateUserId)}</span> put themselves forward to become head.
+                      Everyone else in this branch is asked to approve. A majority decides; if nobody answers by {fmt(succession.objectionEndsAt)},
+                      it stands.
+                      {leadersOf(b).length > 0 &&
+                        ` The current head or second can also reject it until then, and if it goes through without them they have ${REVOKE_DAYS} more days to revoke it.`}
+                    </p>
+                    <p className="text-sm text-muted">
+                      {claim.approvals} approved · {claim.rejections} rejected · {claim.voters.length - claim.votes.length} not answered yet
+                    </p>
+                    {canAnswerClaim && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        {iApproved !== null && (
+                          <span className="text-xs font-semibold text-accent">You {iApproved ? "approved" : "rejected"}</span>
+                        )}
+                        {iApproved !== true && (
+                          <RunButton action={answerHeadClaim.bind(null, succession.id, true)} label="Approve" className="btn-primary" />
+                        )}
+                        {iApproved !== false && (
+                          <RunButton action={answerHeadClaim.bind(null, succession.id, false)} label="Reject" className="btn-secondary" />
+                        )}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <p className="text-sm">
+                    <span className="font-semibold">{userName(succession.candidateUserId)}</span> won the vote to become head. It takes effect on{" "}
+                    {fmt(succession.objectionEndsAt)} unless the current head or second rejects it. After that, they have {REVOKE_DAYS} more days to
+                    revoke it.
+                  </p>
+                )}
+                {(leadersOf(b).includes(me.id) || (me.role === "owner" && !canAnswerClaim)) && (
                   <div className="flex flex-wrap gap-2">
                     <RunButton action={answerSuccession.bind(null, succession.id, true)} label="Accept now" className="btn-primary" />
                     <RunButton action={answerSuccession.bind(null, succession.id, false)} label="Reject" className="btn-secondary" />
@@ -220,7 +252,8 @@ export async function BranchPanel({ branchId: id, onProfile = false }: { branchI
           <>
             <p className="text-sm text-muted">
               If the head and second can’t be reached, the family can choose someone else. With only one other person able to lead, they can
-              put themselves forward; with more, anyone can call a vote. Either way the current head and second are told and have{" "}
+              put themselves forward, and everyone else in the branch is asked to approve (a majority decides; if nobody answers in{" "}
+              {WINDOW_DAYS} days, it stands). With more, anyone can call a vote. Either way the current head and second are told and have{" "}
               {WINDOW_DAYS} days to reject it, after which it takes effect. They then have {REVOKE_DAYS} more days to revoke it and take back
               control.
             </p>

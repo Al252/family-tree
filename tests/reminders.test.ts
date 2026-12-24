@@ -9,13 +9,13 @@ const inDays = (d: number) => new Date(now + d * 24 * 60 * 60 * 1000);
 const none = { votingEndsAt: null, objectionEndsAt: null, revocableUntil: null };
 
 describe("deadline reminders", () => {
-  it("reminds heads 3 days before, then on the last run that leaves time to act", () => {
+  it("reminds on the last run that leaves time to act", () => {
     const at = (d: number) => dueReminder({ ...none, status: "awaiting_heads", objectionEndsAt: inDays(d) }, now)?.stage ?? null;
-    expect([7, 3.1, 3, 2, 1.5, 0.6, 0, -1].map(at)).toEqual([null, null, "answer-3", "answer-3", "answer-1.5", "answer-1.5", null, null]);
+    expect([3, 2, 1.6, 1.5, 0.6, 0, -1].map(at)).toEqual([null, null, null, "answer-1.5", "answer-1.5", null, null]);
   });
 
   it("covers votes and the revoke window, and nothing once it is settled", () => {
-    expect(dueReminder({ ...none, status: "voting", votingEndsAt: inDays(1.9) }, now)?.stage).toBe("vote-2");
+    expect(dueReminder({ ...none, status: "voting", votingEndsAt: inDays(1.4) }, now)?.stage).toBe("vote-1.5");
     expect(dueReminder({ ...none, status: "completed", revocableUntil: inDays(1) }, now)?.stage).toBe("revoke-1.5");
     expect(dueReminder({ ...none, status: "completed" }, now)).toBeNull();
     expect(dueReminder({ ...none, status: "rejected", objectionEndsAt: inDays(1) }, now)).toBeNull();

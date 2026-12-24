@@ -16,9 +16,9 @@ export interface Deadlines {
 export function dueReminder(s: Deadlines, now = Date.now()): { stage: string; deadline: Date } | null {
   const steps: [Date | null, number[], string] | null =
     s.status === "voting"
-      ? [s.votingEndsAt, [2], "vote"]
+      ? [s.votingEndsAt, [1.5], "vote"]
       : s.status === "awaiting_heads"
-        ? [s.objectionEndsAt, [1.5, 3], "answer"]
+        ? [s.objectionEndsAt, [1.5], "answer"]
         : s.status === "completed"
           ? [s.revocableUntil, [1.5], "revoke"]
           : null;

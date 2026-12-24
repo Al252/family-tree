@@ -64,3 +64,17 @@ export function tallyVotes(votes: { candidateUserId: string; createdAt: Date }[]
   }
   return { winner, counts };
 }
+
+/**
+ * Someone put themselves forward as head, and the branch's members were asked to approve.
+ * - A majority of everyone asked rejecting ends it at once; a majority approving settles it at once when there
+ *   is no head or second (they keep their own right to reject until the deadline).
+ * - When the time is up, the answers given decide: approved unless more rejected than approved, so silence or a tie lets it stand.
+ */
+export function claimOutcome(c: { asked: number; approvals: number; rejections: number; timeUp: boolean; hasLeaders: boolean }): "approved" | "rejected" | "pending" {
+  const majority = Math.floor(c.asked / 2) + 1;
+  if (c.asked > 0 && c.rejections >= majority) return "rejected";
+  if (c.asked > 0 && c.approvals >= majority && !c.hasLeaders) return "approved";
+  if (!c.timeUp) return "pending";
+  return c.rejections > c.approvals ? "rejected" : "approved";
+}

@@ -304,7 +304,7 @@ export const successionStatusEnum = pgEnum("succession_status", ["voting", "awai
 
 /**
  * A change of family head. A claim (one candidate) or an election (several, by vote) ends with the result
- * waiting on the current head and second, who can accept or reject it; if neither answers in 7 days, it takes effect.
+ * waiting on the current head and second, who can accept or reject it; if neither answers in 3 days, it takes effect.
  */
 export const successions = pgTable(
   "successions",

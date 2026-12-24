@@ -56,3 +56,23 @@ describe("succession", () => {
     ).toBe("b");
   });
 });
+
+describe("claimOutcome", async () => {
+  const { claimOutcome } = await import("@/lib/branches");
+  const base = { asked: 4, approvals: 0, rejections: 0, timeUp: false, hasLeaders: false };
+  it("settles early on a majority of everyone asked", () => {
+    expect(claimOutcome({ ...base, approvals: 3 })).toBe("approved");
+    expect(claimOutcome({ ...base, rejections: 3 })).toBe("rejected");
+    expect(claimOutcome({ ...base, approvals: 2, rejections: 2 })).toBe("pending");
+    expect(claimOutcome({ ...base, asked: 3, approvals: 2 })).toBe("approved");
+  });
+  it("waits for the head and second's deadline even with a majority approving, but a majority rejecting ends it", () => {
+    expect(claimOutcome({ ...base, approvals: 4, hasLeaders: true })).toBe("pending");
+    expect(claimOutcome({ ...base, rejections: 3, hasLeaders: true })).toBe("rejected");
+  });
+  it("when the time is up, the answers given decide; silence or a tie lets it stand", () => {
+    expect(claimOutcome({ ...base, timeUp: true })).toBe("approved");
+    expect(claimOutcome({ ...base, approvals: 1, rejections: 1, timeUp: true })).toBe("approved");
+    expect(claimOutcome({ ...base, approvals: 1, rejections: 2, timeUp: true })).toBe("rejected");
+  });
+});

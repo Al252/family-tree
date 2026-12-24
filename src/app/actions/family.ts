@@ -7,7 +7,7 @@ import { db, schema } from "@/db";
 import { requireAccount, requireUser } from "@/server/auth";
 import { canApproveIn, canApproveRequest, decideChange, eligibleMembers, governingBranch, leadersOf, loadBranches, markAllRead, requestLink } from "@/server/governance";
 import { notify } from "@/server/notices";
-import { cancelSuccession, castVote, claimHeadship, respondToSuccession, revokeSuccession, startElection } from "@/server/succession";
+import { answerClaim, cancelSuccession, castVote, claimHeadship, respondToSuccession, revokeSuccession, startElection } from "@/server/succession";
 import { branchMembers } from "@/lib/branches";
 import { membership } from "@/server/members";
 import { displayName, getTree } from "@/server/tree";
@@ -208,6 +208,12 @@ export async function vote(successionId: string, candidateId: string): Promise<F
   const user = await requireUser();
   const tree = await getTree();
   return run(() => castVote(user, tree.id, successionId, candidateId));
+}
+
+export async function answerHeadClaim(successionId: string, approve: boolean): Promise<FamilyState> {
+  const user = await requireUser("viewer");
+  const tree = await getTree();
+  return run(() => answerClaim(user, tree.id, successionId, approve));
 }
 
 export async function answerSuccession(successionId: string, accept: boolean): Promise<FamilyState> {

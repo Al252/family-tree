@@ -124,8 +124,12 @@ describe.skipIf(!url)("pilot features against a database", async () => {
     expect(mailTo(u).map((m) => m.subject)).toEqual(["retry me"]);
   });
 
-  it("reminds the head and second once per stage", async () => {
+  it("reminds the head and second once, on the last daily run that leaves time", async () => {
     const { ann, ben, cat, s } = await handover(inDays(2.5));
+    await runDaily();
+    await settle();
+    expect(mailTo(ann)).toHaveLength(0);
+    await db.update(successions).set({ objectionEndsAt: inDays(1.2) }).where(eq(successions.id, s.id));
     await runDaily();
     await runDaily();
     await settle();
@@ -133,10 +137,6 @@ describe.skipIf(!url)("pilot features against a database", async () => {
     expect(mailTo(ann)[0].text).toContain("Cat becomes head of the P Hart branch");
     expect(mailTo(ben)).toHaveLength(1);
     expect(mailTo(cat)).toHaveLength(0);
-    await db.update(successions).set({ objectionEndsAt: inDays(1) }).where(eq(successions.id, s.id));
-    await runDaily();
-    await settle();
-    expect(mailTo(ann)).toHaveLength(2);
   });
 
   it("settles an overdue change of head without anyone opening the app, and tells the old leaders", async () => {
