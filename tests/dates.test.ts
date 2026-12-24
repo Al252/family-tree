@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseFuzzyDate, yearOf, lifeSpanLabel, inferLiving } from "@/lib/dates";
+import { dateParts, monthDays, readBack, writeDate, parseFuzzyDate, yearOf, lifeSpanLabel, inferLiving } from "@/lib/dates";
 
 describe("parseFuzzyDate", () => {
   it.each([
@@ -25,6 +25,40 @@ describe("parseFuzzyDate", () => {
     expect(parseFuzzyDate("")).toBeNull();
     expect(parseFuzzyDate("sometime in spring")).toBeNull();
     expect(parseFuzzyDate("31 Feb 1900")).toBeNull();
+  });
+});
+
+describe("calendar", () => {
+  it.each([
+    ["12 Mar 1981", { qualifier: "exact", year: 1981, month: 3, day: 12 }],
+    ["12/03/1981", { qualifier: "exact", year: 1981, month: 3, day: 12 }],
+    ["Mar 1890", { qualifier: "exact", year: 1890, month: 3, day: null }],
+    ["abt 1890", { qualifier: "about", year: 1890, month: null, day: null }],
+    ["bef Mar 1900", { qualifier: "before", year: 1900, month: 3, day: null }],
+    ["after 1 Jan 1900", { qualifier: "after", year: 1900, month: 1, day: 1 }],
+  ] as const)("places %s, and writes it so it reads the same", (text, parts) => {
+    expect(dateParts(text)).toEqual(parts);
+    expect(parseFuzzyDate(writeDate(parts))).toEqual(parseFuzzyDate(text));
+  });
+
+  it("has no single place for ranges or nonsense", () => {
+    expect(dateParts("bet 1850 and 1855")).toBeNull();
+    expect(dateParts("sometime in spring")).toBeNull();
+    expect(dateParts("")).toBeNull();
+  });
+
+  it("lays out months from Monday", () => {
+    expect(monthDays(1981, 3).indexOf(1)).toBe(6); // a Sunday
+    expect(monthDays(2024, 2).at(-1)).toBe(29);
+    expect(monthDays(1900, 2).at(-1)).toBe(28);
+  });
+
+  it("reads dates back in full", () => {
+    expect(readBack("12/03/1981")).toBe("Thursday 12 March 1981");
+    expect(readBack("abt 1890")).toBe("About 1890");
+    expect(readBack("Mar 1981")).toBe("March 1981");
+    expect(readBack("bet 1850 and 1855")).toBe("Between 1850 and 1855");
+    expect(readBack("31 Feb 1900")).toBeNull();
   });
 });
 

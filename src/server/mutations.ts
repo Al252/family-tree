@@ -115,6 +115,12 @@ export async function applyUpdatePerson(treeId: string, id: string, f: Fields) {
   });
 }
 
+export const ABOUT_MAX = 4000;
+
+export async function applyUpdateAbout(treeId: string, id: string, about: string) {
+  await db.update(people).set({ about: about || null, updatedAt: new Date() }).where(and(eq(people.id, id), eq(people.treeId, treeId)));
+}
+
 /**
  * Deleting someone also clears the copies of their details kept with past edits and notices about them.
  * Their name is only searched for when nobody else on the tree shares it.

@@ -17,7 +17,7 @@ export default function PrivacyPage() {
       <h2>If you’re on a tree but have no account</h2>
       <p>
         A relative added you. They may have entered your name, surname at birth, nickname, sex, dates and places of birth or other events, your
-        parents, partners and children, notes, and photos or documents. We got all of it from them, or from a family tree file they imported.
+        parents, partners and children, a description of who you are, notes, and photos or documents. We got all of it from them, or from a family tree file they imported.
       </p>
       <p>
         You can{" "}
