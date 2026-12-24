@@ -275,7 +275,7 @@ describe.skipIf(!url)("pilot features against a database", async () => {
     const add = (givenName: string) => db.insert(people).values({ treeId: t.id, givenName, surname: "Moss" }).returning().then((x) => x[0]);
     const [una, twin1] = [await add("Una"), await add("Tam")];
     await add("Tam");
-    const cr = (o: object) => db.insert(changeRequests).values({ branchId: b.id, requestedBy: ben.id, kind: "createPerson", payload: {}, summary: "x", ...o }).returning().then((x) => x[0]);
+    const cr = (o: object) => db.insert(changeRequests).values({ treeId: t.id, branchId: b.id, requestedBy: ben.id, kind: "createPerson", payload: {}, summary: "x", ...o }).returning().then((x) => x[0]);
     const created = await cr({ payload: { fields: { givenName: "Una", surname: "Moss", notes: "secret" } }, summary: "add Una Moss", status: "applied" });
     const edit = await cr({ kind: "updatePerson", personId: una.id, payload: { personId: una.id, fields: { notes: "secret" } }, summary: "edit Una Moss’s details" });
     const unrelated = await cr({ payload: { fields: { givenName: "Tam", surname: "Moss" } }, summary: "add Tam Moss", status: "applied" });

@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { Branch, ChangeRequest } from "@/db/schema";
 import { branchMembers, branchesContaining } from "@/lib/branches";
@@ -72,6 +72,41 @@ export async function canApproveIn(user: SessionUser, treeId: string, branchId: 
   return list.some((outer) => leadersOf(outer).includes(user.id) && outer.members.has(b.rootPersonId));
 }
 
+/** Can this user decide a request? One with no branch (a "this is me" outside every led branch) goes to the family heads. */
+export async function canApproveRequest(user: SessionUser, treeId: string, branchId: string | null) {
+  if (user.treeId !== treeId) return false;
+  return branchId ? canApproveIn(user, treeId, branchId) : isFamilyHead(user, treeId);
+}
+
+/**
+ * "This is me" always needs someone to confirm it: the head or second of the person's branch, or the family heads when
+ * they are in no led branch. Owners, and anyone who could approve it themselves, link straight away.
+ */
+export async function requestLink(user: SessionUser, treeId: string, personId: string, personName: string) {
+  const branch = await governingBranch(treeId, personId);
+  if (user.role === "owner" || (await canApproveRequest(user, treeId, branch?.id ?? null))) {
+    await applyLinkAccount(treeId, user.id, personId);
+    return { queued: false as const };
+  }
+  await db
+    .update(changeRequests)
+    .set({ status: "withdrawn", decidedAt: new Date() })
+    .where(and(eq(changeRequests.requestedBy, user.id), eq(changeRequests.kind, "linkAccount"), eq(changeRequests.status, "pending")));
+  const summary = `link their account to ${personName} (“this is me”)`;
+  await db.insert(changeRequests).values({
+    treeId,
+    branchId: branch?.id ?? null,
+    personId,
+    requestedBy: user.id,
+    kind: "linkAccount",
+    payload: { userId: user.id, personId },
+    summary,
+  });
+  const approvers = branch ? leadersOf(branch) : (await familyHeads(treeId)).map((h) => h.id);
+  await notify(treeId, approvers, `${user.name} says they are ${personName} on the tree. Please confirm it.`, "/inbox");
+  return { queued: true as const };
+}
+
 export type ChangeKind =
   | "createPerson"
   | "updatePerson"
@@ -132,6 +167,7 @@ export async function gateChange<K extends ChangeKind>(
   }
   const branch = (await governingBranch(treeId, req.personId!))!;
   await db.insert(changeRequests).values({
+    treeId,
     branchId: branch.id,
     personId: req.personId,
     requestedBy: user.id,
@@ -149,12 +185,14 @@ export async function requestsAwaiting(user: SessionUser, treeId: string) {
   const { list } = await loadBranches(treeId);
   const ids: string[] = [];
   for (const b of list) if (await canApproveIn(user, treeId, b.id)) ids.push(b.id);
-  if (!ids.length) return [];
+  const head = await isFamilyHead(user, treeId);
+  if (!ids.length && !head) return [];
+  const scope = [ids.length ? inArray(changeRequests.branchId, ids) : undefined, head ? isNull(changeRequests.branchId) : undefined];
   return db
     .select({ cr: changeRequests, requester: users.name })
     .from(changeRequests)
     .innerJoin(users, eq(users.id, changeRequests.requestedBy))
-    .where(and(eq(changeRequests.status, "pending"), inArray(changeRequests.branchId, ids)))
+    .where(and(eq(changeRequests.treeId, treeId), eq(changeRequests.status, "pending"), or(...scope)))
     .orderBy(desc(changeRequests.createdAt));
 }
 
@@ -178,7 +216,9 @@ export async function myRequests(userId: string) {
 
 export async function decideChange(user: SessionUser, treeId: string, cr: ChangeRequest, approve: boolean) {
   if (cr.status !== "pending") throw new Error("This request was already decided.");
-  if (!(await canApproveIn(user, treeId, cr.branchId))) throw new Error("Only this branch’s head or second can decide this.");
+  if (cr.treeId !== treeId || !(await canApproveRequest(user, treeId, cr.branchId))) {
+    throw new Error(cr.branchId ? "Only this branch’s head or second can decide this." : "Only a family head can decide this.");
+  }
   const claimed = await db
     .update(changeRequests)
     .set({ status: approve ? "applied" : "rejected", decidedBy: user.id, decidedAt: new Date() })

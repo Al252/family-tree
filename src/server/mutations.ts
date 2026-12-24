@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, inArray, ne, or, sql } from "drizzle-orm";
+import { and, eq, ne, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { parseFuzzyDate } from "@/lib/dates";
 import { RELATIONS, link, pruneFamilies, unlinkChild, unlinkPartner, type Relation } from "@/server/relations";
@@ -18,7 +18,7 @@ const removeFiles = (...keys: (string | null)[]) =>
  * or store the same payload as a change request that a family head approves later.
  */
 
-const { branches, changeRequests, filesToDelete, notifications, people, events, families, media, mediaPeople, treeMembers } = schema;
+const { changeRequests, filesToDelete, notifications, people, events, families, media, mediaPeople, treeMembers } = schema;
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /** A person form's fields as plain strings, so they can be saved as JSON and replayed. */
@@ -138,7 +138,7 @@ async function forgetPerson(tx: Tx, treeId: string, id: string) {
     })
     .where(
       and(
-        inArray(changeRequests.branchId, tx.select({ id: branches.id }).from(branches).where(eq(branches.treeId, treeId))),
+        eq(changeRequests.treeId, treeId),
         or(
           eq(changeRequests.personId, id),
           sql`position(${id} in ${payload}::text) > 0`,

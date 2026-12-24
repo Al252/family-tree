@@ -271,14 +271,18 @@ export const branches = pgTable("branches", {
 
 export const changeStatusEnum = pgEnum("change_status", ["pending", "applied", "rejected", "failed", "withdrawn"]);
 
-/** An edit waiting for a branch head (or second) to approve it. The payload is replayed when approved. */
+/**
+ * An edit waiting for approval. The payload is replayed when approved.
+ * With a branch, that branch's head or second decides; with none (a "this is me" outside any led branch), the family heads do.
+ */
 export const changeRequests = pgTable(
   "change_requests",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    branchId: uuid("branch_id")
+    treeId: uuid("tree_id")
       .notNull()
-      .references(() => branches.id, { onDelete: "cascade" }),
+      .references(() => trees.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").references(() => branches.id, { onDelete: "cascade" }),
     personId: uuid("person_id").references(() => people.id, { onDelete: "set null" }),
     requestedBy: uuid("requested_by")
       .notNull()
@@ -292,7 +296,7 @@ export const changeRequests = pgTable(
     error: text("error"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("cr_branch_idx").on(t.branchId, t.status), index("cr_person_idx").on(t.personId)],
+  (t) => [index("cr_branch_idx").on(t.branchId, t.status), index("cr_person_idx").on(t.personId), index("cr_tree_idx").on(t.treeId, t.status)],
 );
 
 export const successionKindEnum = pgEnum("succession_kind", ["claim", "election"]);
