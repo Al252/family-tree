@@ -6,7 +6,7 @@ import { searchData } from "@/app/actions/search";
 import { findPeople } from "@/lib/find";
 import { FamilyGraph } from "@/lib/tree-layout";
 import { Avatar } from "./Avatar";
-import { PaletteIcon, PersonIcon, PhotoIcon, PlusIcon, SearchIcon, SettingsIcon, TransferIcon, TreeIcon } from "./icons";
+import { BoardIcon, PaletteIcon, PersonIcon, PhotoIcon, PlusIcon, SearchIcon, SettingsIcon, TransferIcon, TreeIcon } from "./icons";
 
 /** Sent when someone is picked. The tree answers it by flying to them; anywhere else their profile opens. */
 export const GO_TO = "family-tree:go-to";
@@ -15,6 +15,7 @@ const PLACES = [
   { label: "Add a person", href: "/people/new", Icon: PlusIcon, editors: true },
   { label: "Tree", href: "/tree", Icon: TreeIcon },
   { label: "Photos", href: "/photos", Icon: PhotoIcon },
+  { label: "Message board", href: "/board", Icon: BoardIcon },
   { label: "Your place on the tree", href: "/me", Icon: PersonIcon },
   { label: "Import or export", href: "/import", Icon: TransferIcon },
   { label: "Change the background", href: "/settings#background", Icon: PaletteIcon },

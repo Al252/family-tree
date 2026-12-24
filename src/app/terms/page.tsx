@@ -50,7 +50,7 @@ export default function TermsPage() {
 
       <h2>Owners and family heads</h2>
       <p>
-        They decide who joins, what each member can do and which edits are approved. We don’t normally step into family disagreements, but we may act to
+        They decide who joins, what each member can do and which edits are approved, and family heads can delete messages from the board. We don’t normally step into family disagreements, but we may act to
         protect someone’s privacy or safety.
       </p>
 

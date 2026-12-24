@@ -20,7 +20,7 @@ export const ROLE_LABELS: Record<UserRole, string> = {
 export const ROLE_HINTS: Record<UserRole, string> = {
   owner: "Can edit the tree and manage who has access",
   editor: "Can add and edit people, photos and imports",
-  viewer: "Can look but not change anything",
+  viewer: "Can look, and write on the message board, but not change the tree",
 };
 
 export function hasRole(user: { role: UserRole | null } | null | undefined, min: UserRole) {

@@ -83,3 +83,18 @@ export const PaletteIcon = (p: P) => (
     <path d="M7.7 12h.01M9.6 8.2h.01M14.2 7.7h.01" strokeWidth={2.6} />
   </svg>
 );
+export const BoardIcon = (p: P) => (
+  <svg {...base(p)}><path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" /><path d="M7.5 8.700h9M7.500 12.300h5.500" /></svg>
+);
+export const HeartIcon = (p: P) => (
+  <svg {...base(p)}><path d="M12 20.300S3.500 15.400 3.500 9.300A4.600 4.600 0 0 1 12 6.900a4.600 4.600 0 0 1 8.500 2.400c0 6.100-8.500 11-8.500 11Z" /></svg>
+);
+export const MoreIcon = (p: P) => (
+  <svg {...base(p)}><path d="M5.500 12h.01M12 12h.01M18.500 12h.01" strokeWidth={2.800} /></svg>
+);
+export const PinIcon = (p: P) => (
+  <svg {...base(p)}><path d="M9 3.500h6M10 3.500v6l-3.500 4.500h11L14 9.500v-6M12 14v6.500" /></svg>
+);
+export const SendIcon = (p: P) => (
+  <svg {...base(p)}><path d="M12 19V5M5.500 11.500 12 5l6.500 6.500" /></svg>
+);

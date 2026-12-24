@@ -78,6 +78,13 @@
       "when": 1798039414148,
       "tag": "0010_link_approval",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798133060757,
+      "tag": "0011_message_board",
+      "breakpoints": true
     }
   ]
 }
