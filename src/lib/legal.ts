@@ -11,7 +11,7 @@ export const LEGAL: { operator: string | null; country: string | null; contactEm
   contactEmail: null,
   /** Set once a lawyer has checked both pages. */
   reviewed: false,
-  updated: "23 December 2026",
+  updated: "24 December 2026",
 };
 
 /** Youngest age for having an account. */

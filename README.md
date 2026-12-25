@@ -6,7 +6,7 @@ Built with Next.js 16 (App Router, TypeScript), PostgreSQL with Drizzle ORM, and
 
 ## What it does
 
-- **People**: names (including birth surname and nickname), sex, fuzzy birth and death dates ("abt 1890", "bet 1850 and 1855") and places, notes, living/deceased.
+- **People**: names (including birth surname and nickname), sex, birth and death dates, picked from a calendar (decade, year, month, day; stop at any step) or typed, also roughly ("abt 1890", "bet 1850 and 1855"), and places, notes, living/deceased.
 - **Relationships**: parents, partners, children and siblings, using a GEDCOM-style family (union) model, so remarriages, single parents and adopted/step children fit. Link someone new or someone already in the tree; unlink from a profile.
 - **Tree view**: everyone, ancestors, descendants and hourglass views, 1 to 10 generations. The camera (`src/lib/camera.ts`) follows the finger, keeps momentum and springs back at the edges; pinch, ctrl+scroll, the buttons or the keyboard zoom, and double-click refocuses. Zoomed out, names grow, then shorten, then leave only faces. Selecting someone lights up the people they come from and those who come from them. Big trees only draw what is near the screen.
 - **Move through time**: drag along the years, or press play, and people appear as they are born. Missing birth years are estimated from close relatives (`src/lib/lifetimes.ts`), only for this picture and never stored. Profiles have the same idea for one life: slide across it to see how old everyone was.
@@ -14,7 +14,7 @@ Built with Next.js 16 (App Router, TypeScript), PostgreSQL with Drizzle ORM, and
 - **Background**: each person picks a pattern and a colour, in Settings or on the tree; it is saved on their account (`users.look`) and changes nothing for relatives. Colours are mixed in even steps of lightness (`src/lib/look.ts`), so words stay readable on any hue. The pattern (`src/lib/patterns.ts`, `backdrop.ts`) drifts more slowly than the people and grows with the years, and a soft light trails the pointer. Soft light behind every signed-in page is `src/components/Ambient.tsx`, CSS only. Both stand still for visitors who ask for reduced motion.
 - **How are we related?**: pick two people and a light travels the line between them, with the relationship in words ("first cousin once removed").
 - **Search** (⌘K, Ctrl+K or `/`): finds people by name or by what they are to you ("grandmother"). On the tree it flies to them; elsewhere it opens their profile.
-- **Profiles and photos**: life events, family links, photo and PDF upload with thumbnails, profile photo.
+- **Profiles and photos**: an "About" text saying who they are, written on the profile (by the person, or by relatives under the usual approval rules), life events, family links, photo and PDF upload with thumbnails, profile photo.
 - **Search**: fuzzy name search (handles misspellings) using Postgres trigrams.
 - **GEDCOM**: import 5.5.1 / 7.0 files with a preview, warnings and duplicate matching; export the whole tree as GEDCOM 5.5.1; full JSON backup.
 - **Families**: anyone can sign up. After signing up, people see existing families with their surname (only the family name, place of origin and heads, never the tree) and ask to join one, optionally naming their branch; the family's heads (and that branch's head and second) approve. Or they start a new, separate family and become its owner. Each family's tree, photos and exports are visible only to its members. A person can belong to several families and switch between them.

@@ -16,6 +16,7 @@ import {
   applyLinkAccount,
   applyRemoveParentLink,
   applyRemovePartnerLink,
+  applyUpdateAbout,
   applyUpdatePerson,
   type Fields,
 } from "@/server/mutations";
@@ -110,6 +111,7 @@ export async function requestLink(user: SessionUser, treeId: string, personId: s
 export type ChangeKind =
   | "createPerson"
   | "updatePerson"
+  | "updateAbout"
   | "deletePerson"
   | "removeParentLink"
   | "removePartnerLink"
@@ -119,6 +121,7 @@ export type ChangeKind =
 type Payloads = {
   createPerson: { fields: Fields; linkUserId?: string | null };
   updatePerson: { personId: string; fields: Fields };
+  updateAbout: { personId: string; about: string };
   deletePerson: { personId: string };
   removeParentLink: { familyId: string; childId: string };
   removePartnerLink: { familyId: string; personId: string };
@@ -133,6 +136,9 @@ export async function applyChange<K extends ChangeKind>(treeId: string, kind: K,
       return applyCreatePerson(treeId, p.fields, p.linkUserId);
     case "updatePerson":
       await applyUpdatePerson(treeId, p.personId, p.fields);
+      break;
+    case "updateAbout":
+      await applyUpdateAbout(treeId, p.personId, p.about);
       break;
     case "deletePerson":
       await applyDeletePerson(treeId, p.personId);

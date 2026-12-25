@@ -122,6 +122,7 @@ export async function importGedcom(_prev: ImportPreview | null, fd: FormData): P
             birthSurname: p.birthSurname,
             nickname: p.nickname,
             sex: p.sex,
+            about: p.about,
             notes: p.notes,
             gedcomId: p.xref,
           })),

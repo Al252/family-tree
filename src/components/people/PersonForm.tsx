@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import type { FormState } from "@/app/actions/people";
 import { Avatar } from "@/components/Avatar";
 import { PersonIcon } from "@/components/icons";
+import { DateField } from "@/components/people/DateField";
 import { Segmented } from "@/components/Segmented";
 import type { PersonFormValues } from "@/lib/person-form";
 
@@ -145,10 +146,7 @@ export function PersonForm({ action, initial, submitLabel, hidden, existing, fam
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="birthDate" className="label">
-                Birth date
-              </label>
-              <input id="birthDate" name="birthDate" defaultValue={initial.birthDate} placeholder="e.g. 12 Mar 1981, abt 1890" className="field" />
+              <DateField name="birthDate" label="Birth date" initial={initial.birthDate} placeholder="e.g. 12 Mar 1981" />
             </div>
             <div>
               <label htmlFor="birthPlace" className="label">
@@ -173,10 +171,7 @@ export function PersonForm({ action, initial, submitLabel, hidden, existing, fam
           {deceased && (
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label htmlFor="deathDate" className="label">
-                  Date of death
-                </label>
-                <input id="deathDate" name="deathDate" defaultValue={initial.deathDate} placeholder="e.g. 1998, bef 1950" className="field" />
+                <DateField name="deathDate" label="Date of death" initial={initial.deathDate} placeholder="e.g. 1998" />
               </div>
               <div>
                 <label htmlFor="deathPlace" className="label">
@@ -194,7 +189,7 @@ export function PersonForm({ action, initial, submitLabel, hidden, existing, fam
             <textarea id="notes" name="notes" rows={4} defaultValue={initial.notes} className="field" />
           </div>
           <p className="-mt-3 text-xs text-muted">
-            Dates can be rough: “1890”, “Mar 1890”, “abt 1890”, “before 1900” or “between 1850 and 1855” all work.
+            Dates can be rough. Pick just a year in the calendar, or type “about 1890”, “before 1900” or “between 1850 and 1855”.
           </p>
         </>
       )}

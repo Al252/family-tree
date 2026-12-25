@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { deleteMedia, deletePerson, removeParentLink, removePartnerLink, setProfilePhoto, uploadPhotos } from "@/app/actions/people";
+import { deleteMedia, deletePerson, removeParentLink, removePartnerLink, setProfilePhoto, updateAbout, uploadPhotos } from "@/app/actions/people";
 import { kinship } from "@/lib/kinship";
+import { About } from "@/components/people/About";
 import { LifeLine, type Life } from "@/components/people/LifeLine";
 import { PersonLink as Relative } from "@/components/people/PersonLink";
 import { ProfileHead, ProfileLoading } from "@/components/people/ProfileHead";
@@ -174,6 +175,17 @@ async function ProfileContent({
             <h2 className="title-2">Waiting for approval</h2>
             <ChangeList items={visiblePending} canDecide={canDecideHere} meId={me.id} />
           </section>
+        )}
+
+        {(person.about || canEdit) && (
+          <About
+            text={person.about ?? ""}
+            name={person.givenName || name}
+            isMe={me.personId === id}
+            canEdit={canEdit}
+            asks={!direct}
+            action={updateAbout.bind(null, id)}
+          />
         )}
 
         {mine && (family.length > 0 || moments.length > 0) && mine.born < (mine.died ?? thisYear) && (

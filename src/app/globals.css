@@ -537,3 +537,24 @@ body[data-gliding] .ambient i {
     --glass: var(--color-surface);
   }
 }
+
+/* The date picker opens out of its button, and each step arrives gently. */
+.calendar {
+  transform-origin: 85% 0;
+  animation: calendar-in 380ms var(--ease-spring);
+}
+.calendar-step {
+  animation: step-in 240ms var(--ease-out);
+}
+@keyframes calendar-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94) translateY(-6px);
+  }
+}
+@keyframes step-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
