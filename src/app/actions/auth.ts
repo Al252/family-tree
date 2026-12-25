@@ -96,7 +96,7 @@ export async function signup(_prev: AuthState, fd: FormData): Promise<AuthState>
   const badName = nameProblem(name);
   if (badName) return { error: badName, fields };
   if (!EMAIL_RE.test(email) || email.length > 254) return { error: "Enter a valid email address.", fields };
-  const weak = passwordProblem(password);
+  const weak = passwordProblem(password, String(fd.get("confirm") ?? ""));
   if (weak) return { error: weak, fields };
 
   if (!(await allow("signupIp", await clientIp()))) return { error: TOO_MANY, fields };
@@ -331,7 +331,7 @@ export async function changePassword(_prev: AuthState, fd: FormData): Promise<Au
   const next = String(fd.get("password") ?? "");
   const [user] = await db.select().from(users).where(eq(users.id, me.id));
   if (!(await verifyPassword(current, user.passwordHash))) return { error: "Your current password is not right." };
-  const weak = passwordProblem(next);
+  const weak = passwordProblem(next, String(fd.get("confirm") ?? ""));
   if (weak) return { error: weak };
   const [updated] = await db
     .update(users)
@@ -361,7 +361,7 @@ function tellPasswordChanged(user: typeof users.$inferSelect) {
 /** Set a new password from a reset link, emailed or made by an owner. */
 export async function resetPassword(token: string, _prev: AuthState, fd: FormData): Promise<AuthState> {
   const password = String(fd.get("password") ?? "");
-  const weak = passwordProblem(password);
+  const weak = passwordProblem(password, String(fd.get("confirm") ?? ""));
   if (weak) return { error: weak };
   const passwordHash = await hashPassword(password);
   const updated = await db.transaction(async (tx) => {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { ConfirmPassword } from "@/components/account/ConfirmPassword";
 import { signup } from "@/app/actions/auth";
 import { FormMessage } from "@/components/account/AuthShell";
 
@@ -29,6 +30,7 @@ export function SignupForm({ next, invite }: { next: string; invite: string | nu
         <input id="password" name="password" type="password" autoComplete="new-password" minLength={8} required className="field" />
         <p className="mt-1 text-xs text-muted">At least 8 characters.</p>
       </div>
+      <ConfirmPassword id="password-confirm" />
       {/* Left empty by people, who never see it. */}
       <div aria-hidden="true" className="absolute -left-[9999px]">
         <label htmlFor="contact_ref">Leave this empty</label>
