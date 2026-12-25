@@ -40,6 +40,11 @@ export function ChangeList({
                   </>
                 )}
               </p>
+              {cr.kind === "updateAbout" && (cr.payload as { about?: string }).about && (
+                <blockquote className="mt-2 max-h-60 overflow-y-auto border-l-2 border-line-strong pl-3 break-words whitespace-pre-line text-ink-2">
+                  {(cr.payload as { about: string }).about}
+                </blockquote>
+              )}
             </div>
           </div>
           <div className="flex shrink-0 gap-2">

@@ -34,9 +34,11 @@ export function dummyHash() {
   return dummy;
 }
 
-export function passwordProblem(password: string): string | null {
+/** What's wrong with a new password, if anything. `confirm` is the second box, which must match. */
+export function passwordProblem(password: string, confirm: string): string | null {
   if (password.length < 8) return "Use at least 8 characters for the password.";
   if (password.length > 200) return "That password is too long.";
+  if (confirm !== password) return "The two passwords don’t match. Type the same password in both boxes.";
   return null;
 }
 

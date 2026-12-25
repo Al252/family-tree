@@ -28,6 +28,8 @@ export interface GedPerson {
   nickname: string | null;
   sex: "male" | "female" | "unknown";
   events: GedEvent[];
+  /** Our own _ABOUT tag, so the text survives an export and import; other programs skip it. */
+  about: string | null;
   notes: string | null;
 }
 
@@ -175,6 +177,7 @@ export function parseGedcom(text: string): GedFile {
         nickname,
         sex: sexValue === "M" ? "male" : sexValue === "F" ? "female" : "unknown",
         events,
+        about: childValue(r, "_ABOUT"),
         notes: readNote(r, notesByXref),
       });
       if (!names.length) warnings.push(`Person ${r.xref} has no name.`);
@@ -244,6 +247,8 @@ export interface ExportPerson {
   birthSurname: string | null;
   nickname: string | null;
   sex: "male" | "female" | "unknown";
+  /** Our own _ABOUT tag, so the text survives an export and import; other programs skip it. */
+  about: string | null;
   notes: string | null;
   events: GedEvent[];
 }
@@ -321,6 +326,7 @@ export function writeGedcom(people: ExportPerson[], families: ExportFamily[], op
       }
       if (f.partner1Id === p.id || f.partner2Id === p.id) lines.push(`1 FAMS ${fid.get(f.id)}`);
     }
+    if (p.about) lines.push(...wrapText(1, "_ABOUT", p.about));
     if (p.notes) lines.push(...wrapText(1, "NOTE", p.notes));
   }
 

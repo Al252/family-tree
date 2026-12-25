@@ -45,6 +45,12 @@ function iso(y: number, m: number, d: number) {
   return `${pad(y, 4)}-${pad(m)}-${pad(d)}`;
 }
 
+const PREFIXES: [RegExp, "about" | "before" | "after"][] = [
+  [/^(?:abt|about|approx|approximately|around|circa|ca|c|est|cal|~)\.?\s+/, "about"],
+  [/^(?:bef|before|by)\.?\s+/, "before"],
+  [/^(?:aft|after|since)\.?\s+/, "after"],
+];
+
 /** Parse a single (non-range) date into its earliest and latest day. */
 function parseSimple(raw: string): { start: string; end: string } | null {
   const s = raw.trim().toLowerCase().replace(/[,.]/g, " ").replace(/\s+/g, " ");
@@ -124,12 +130,7 @@ export function parseFuzzyDate(input: string | null | undefined): ParsedDate | n
     return { qualifier: "between", start: iso(+dash[1], 1, 1), end: iso(+dash[2], 12, 31) };
   }
 
-  const prefixes: [RegExp, DateQualifier][] = [
-    [/^(?:abt|about|approx|approximately|around|circa|ca|c|est|cal|~)\.?\s+/, "about"],
-    [/^(?:bef|before|by)\.?\s+/, "before"],
-    [/^(?:aft|after|since)\.?\s+/, "after"],
-  ];
-  for (const [re, q] of prefixes) {
+  for (const [re, q] of PREFIXES) {
     if (re.test(s)) {
       s = s.replace(re, "");
       const p = parseSimple(s);
@@ -143,6 +144,63 @@ export function parseFuzzyDate(input: string | null | undefined): ParsedDate | n
   const p = parseSimple(s);
   if (!p) return null;
   return { qualifier: "exact", start: p.start, end: p.end };
+}
+
+/** A date as the calendar shows it: as much of it as is known, and how sure it is. */
+export interface DateParts {
+  qualifier: "exact" | "about" | "before" | "after";
+  year: number;
+  /** 1 to 12. */
+  month: number | null;
+  day: number | null;
+}
+
+/** Splits a typed date for the calendar. Null for ranges and anything unreadable, which have no single place on it. */
+export function dateParts(input: string | null | undefined): DateParts | null {
+  let s = (input ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+  let qualifier: DateParts["qualifier"] = "exact";
+  for (const [re, q] of PREFIXES) {
+    if (!re.test(s)) continue;
+    s = s.replace(re, "");
+    qualifier = q;
+    break;
+  }
+  const p = parseSimple(s);
+  if (!p) return null;
+  const [year, month, day] = p.start.split("-").map(Number);
+  const wholeYear = p.start.slice(5) === "01-01" && p.end.slice(5) === "12-31";
+  return { qualifier, year, month: wholeYear ? null : month, day: p.start === p.end ? day : null };
+}
+
+export const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** The calendar's choice as text parseFuzzyDate reads back: "12 Mar 1981", "about Mar 1890", "before 1900". */
+export function writeDate({ qualifier, year, month, day }: DateParts): string {
+  const date = [month && day, month && MONTH_NAMES[month - 1].slice(0, 3), year].filter(Boolean).join(" ");
+  return qualifier === "exact" ? date : `${qualifier} ${date}`;
+}
+
+/** The days of a month in weeks from Monday, with nulls before the first. */
+export function monthDays(year: number, month: number): (number | null)[] {
+  const first = new Date(0);
+  first.setUTCFullYear(year, month - 1, 1);
+  const lead = (first.getUTCDay() + 6) % 7;
+  return [...Array<null>(lead).fill(null), ...Array.from({ length: daysInMonth(year, month) }, (_, i) => i + 1)];
+}
+
+/** A typed date in full, to show it was understood: "Thursday 12 March 1981". Null if it can't be read. */
+export function readBack(input: string): string | null {
+  const p = dateParts(input);
+  if (!p) {
+    const range = parseFuzzyDate(input);
+    return range?.start && range.end ? `Between ${+range.start.slice(0, 4)} and ${+range.end.slice(0, 4)}` : null;
+  }
+  const words = [p.day, p.month && MONTH_NAMES[p.month - 1], p.year].filter(Boolean).join(" ");
+  if (p.qualifier !== "exact") return `${p.qualifier[0].toUpperCase()}${p.qualifier.slice(1)} ${words}`;
+  if (!p.day || !p.month) return words;
+  const at = new Date(0);
+  at.setUTCFullYear(p.year, p.month - 1, p.day);
+  return `${["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][at.getUTCDay()]} ${words}`;
 }
 
 /** Best guess at the year a parsed date refers to, for labels like "1921 – 1998". */

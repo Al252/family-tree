@@ -84,9 +84,9 @@ describe("writeGedcom", () => {
   it("round-trips through the parser", () => {
     const text = writeGedcom(
       [
-        { id: "a", givenName: "Walter", surname: "Hart", birthSurname: null, nickname: "Wally", sex: "male", notes: "Line one\nLine two", events: [{ type: "birth", date: "4 JUN 1921", place: "York" }] },
-        { id: "b", givenName: "Margaret", surname: "Hart", birthSurname: "Lowe", nickname: null, sex: "female", notes: null, events: [] },
-        { id: "c", givenName: "Anne", surname: "Hart", birthSurname: null, nickname: null, sex: "female", notes: null, events: [] },
+        { id: "a", givenName: "Walter", surname: "Hart", birthSurname: null, nickname: "Wally", sex: "male", about: "Baker.\n\nSang in the choir.", notes: "Line one\nLine two", events: [{ type: "birth", date: "4 JUN 1921", place: "York" }] },
+        { id: "b", givenName: "Margaret", surname: "Hart", birthSurname: "Lowe", nickname: null, sex: "female", about: null, notes: null, events: [] },
+        { id: "c", givenName: "Anne", surname: "Hart", birthSurname: null, nickname: null, sex: "female", about: null, notes: null, events: [] },
       ],
       [{ id: "f", partner1Id: "a", partner2Id: "b", type: "married", children: [{ id: "c", relation: "adopted" }], events: [{ type: "marriage", date: "1948", place: null }] }],
       { treeName: "Hart family", now: new Date("2026-12-16") },
@@ -96,6 +96,7 @@ describe("writeGedcom", () => {
     expect(back.people.map((p) => `${p.givenName} ${p.surname}`)).toEqual(["Walter Hart", "Margaret Hart", "Anne Hart"]);
     expect(back.people[0].nickname).toBe("Wally");
     expect(back.people[0].notes).toBe("Line one\nLine two");
+    expect(back.people[0].about).toBe("Baker.\n\nSang in the choir.");
     expect(back.people[1].birthSurname).toBe("Lowe");
     expect(back.families[0].children).toEqual([{ xref: "@I3@", relation: "adopted" }]);
     expect(back.families[0].events).toEqual([{ type: "marriage", date: "1948", place: null }]);

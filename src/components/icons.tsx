@@ -53,6 +53,9 @@ export const PathIcon = (p: P) => (
 export const TimeIcon = (p: P) => (
   <svg {...base(p)}><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.4" /><path d="M3.5 4v4.4h4.4M12 7.5V12l3 2" /></svg>
 );
+export const CalendarIcon = (p: P) => (
+  <svg {...base(p)}><rect x="3.5" y="5" width="17" height="15.500" rx="3" /><path d="M3.500 10h17M8 2.800v4M16 2.800v4" /></svg>
+);
 export const FocusIcon = (p: P) => (
   <svg {...base(p)}><circle cx="12" cy="12" r="3" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3" /></svg>
 );

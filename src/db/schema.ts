@@ -68,6 +68,8 @@ export const people = pgTable(
     nickname: text("nickname"),
     sex: sexEnum("sex").notNull().default("unknown"),
     isLiving: boolean("is_living"),
+    /** Who they are, in their own words or a relative's. Edited on the profile, apart from the notes. */
+    about: text("about"),
     notes: text("notes"),
     profileMediaId: uuid("profile_media_id"),
     gedcomId: text("gedcom_id"),

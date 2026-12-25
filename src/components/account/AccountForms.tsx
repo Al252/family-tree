@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { ConfirmPassword } from "@/components/account/ConfirmPassword";
 import { changePassword, updateProfile } from "@/app/actions/auth";
 import { FormMessage } from "./AuthShell";
 
@@ -37,7 +38,7 @@ export function PasswordForm() {
   return (
     <form action={action} className="flex flex-col gap-3">
       <div className="grid gap-3 sm:grid-cols-2">
-        <div>
+        <div className="sm:col-span-2">
           <label htmlFor="pw-current" className="label">
             Current password
           </label>
@@ -49,6 +50,7 @@ export function PasswordForm() {
           </label>
           <input id="pw-new" name="password" type="password" autoComplete="new-password" minLength={8} required className="field" />
         </div>
+        <ConfirmPassword id="pw-confirm" label="Confirm new password" />
       </div>
       <FormMessage state={state} />
       <div>

@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
 import { requireUser } from "@/server/auth";
 import { canEditDirectly, gateChange, requestLink } from "@/server/governance";
-import { fieldsFromForm, readPerson, validatePerson } from "@/server/mutations";
+import { ABOUT_MAX, fieldsFromForm, readPerson, validatePerson } from "@/server/mutations";
 import { RELATIONS, type Relation } from "@/server/relations";
 import { saveUpload } from "@/server/storage";
 import { displayName, getTree } from "@/server/tree";
@@ -118,6 +118,25 @@ export async function updatePerson(id: string, _prev: FormState, fd: FormData): 
   });
   revalidatePath("/", "layout");
   redirect(`/people/${id}${outcome.queued ? "?pending=1" : ""}`);
+}
+
+/** The "About" text, on its own, so saving it never overwrites someone else's edit to the other details. */
+export async function updateAbout(id: string, text: string): Promise<{ error?: string; queued?: boolean }> {
+  const user = await requireUser();
+  const tree = await getTree();
+  await assertPeople(tree.id, id);
+  const about = String(text).replace(/\r\n/g, "\n").trim();
+  if (about.length > ABOUT_MAX) return { error: `That’s a little long. Keep it under ${ABOUT_MAX} characters.` };
+  const name = await nameOf(id);
+  const outcome = await gateChange(user, tree.id, {
+    kind: "updateAbout",
+    personId: id,
+    payload: { personId: id, about },
+    summary: `${about ? "change" : "clear"} the “About” text of ${name}`,
+    selfEdit: true,
+  });
+  revalidatePath("/", "layout");
+  return { queued: outcome.queued };
 }
 
 export async function deletePerson(id: string) {

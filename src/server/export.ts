@@ -25,6 +25,7 @@ export async function loadExport(treeId: string) {
     birthSurname: p.birthSurname,
     nickname: p.nickname,
     sex: p.sex,
+    about: p.about,
     notes: p.notes,
     events: evts.filter((e) => e.personId === p.id).map(ev),
   }));
