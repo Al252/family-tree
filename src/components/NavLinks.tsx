@@ -4,14 +4,16 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense } from "react";
 import { useThumb } from "@/lib/use-thumb";
-import { CrownIcon, PeopleIcon, PhotoIcon, SettingsIcon, TreeIcon } from "./icons";
+import { BoardIcon, CrownIcon, PeopleIcon, PhotoIcon, SettingsIcon, TreeIcon } from "./icons";
 
+/** Settings only fits on wide screens; everywhere else it is behind your picture, top right. */
 const LINKS = [
   { href: "/tree", label: "Tree", Icon: TreeIcon },
   { href: "/people", label: "People", Icon: PeopleIcon },
+  { href: "/board", label: "Board", Icon: BoardIcon },
   { href: "/photos", label: "Photos", Icon: PhotoIcon },
   { href: "/family", label: "Family heads", short: "Heads", Icon: CrownIcon },
-  { href: "/settings", label: "Settings", Icon: SettingsIcon },
+  { href: "/settings", label: "Settings", Icon: SettingsIcon, wide: true },
 ];
 
 /** Main navigation, along the top or as a floating bar on phones. Reading the URL is dynamic, so it streams in behind a plain fallback. */
@@ -35,7 +37,7 @@ function NavList({ variant, path }: { variant: "top" | "bottom"; path: string })
     <nav aria-label="Main">
       <div ref={box} className={top ? "relative isolate flex items-center" : "glass relative isolate grid grid-cols-5 rounded-[26px] p-1"}>
         <span ref={thumb} aria-hidden="true" className={`thumb bg-ink/8 ${top ? "rounded-full" : "rounded-[22px]"}`} />
-        {LINKS.map(({ href, label, short, Icon }) => (
+        {LINKS.filter((l) => top || !l.wide).map(({ href, label, short, Icon, wide }) => (
           <Link
             key={href}
             href={href}
@@ -43,7 +45,7 @@ function NavList({ variant, path }: { variant: "top" | "bottom"; path: string })
             aria-current={href === current ? "page" : undefined}
             className={
               top
-                ? "press flex h-10 items-center rounded-full px-4 text-[15px] font-medium text-ink-2 hover:text-ink data-active:text-ink"
+                ? `press flex h-10 items-center rounded-full px-3 text-[15px] font-medium whitespace-nowrap text-ink-2 hover:text-ink data-active:text-ink lg:px-4 ${wide ? "max-lg:hidden" : ""}`
                 : "press flex h-14 flex-col items-center justify-center gap-0.5 rounded-[22px] text-[13px] font-medium text-ink-2 data-active:text-accent"
             }
           >

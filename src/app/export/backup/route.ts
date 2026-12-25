@@ -1,4 +1,5 @@
 import { requireUser } from "@/server/auth";
+import { exportBoard } from "@/server/board";
 import { loadExport, loadMediaIndex } from "@/server/export";
 import { getTree } from "@/server/tree";
 
@@ -12,7 +13,8 @@ export async function GET() {
   const tree = await getTree();
   const { raw } = await loadExport(tree.id);
   const mediaIndex = await loadMediaIndex(tree.id);
-  const body = JSON.stringify({ format: "family-tree-backup", version: 1, exportedAt: new Date().toISOString(), tree, ...raw, ...mediaIndex }, null, 2);
+  const messageBoard = await exportBoard(tree.id);
+  const body = JSON.stringify({ format: "family-tree-backup", version: 1, exportedAt: new Date().toISOString(), tree, ...raw, ...mediaIndex, messageBoard }, null, 2);
   const day = new Date().toISOString().slice(0, 10);
   return new Response(body, {
     headers: {

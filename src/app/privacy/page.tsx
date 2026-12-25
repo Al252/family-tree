@@ -32,6 +32,7 @@ export default function PrivacyPage() {
         <li>Your name, email address and password. The password is stored scrambled, so we can’t read it.</li>
         <li>When you last signed in, your email settings, the background you picked, the families you belong to, your role in each, and which person on the tree is you.</li>
         <li>What you write when you ask to join a family, edits you send for approval, votes on a change of family head, and your notices.</li>
+        <li>Messages, replies and hearts you leave on a family’s message board, and when you wrote them.</li>
         <li>Whatever you add to a tree.</li>
       </ul>
       <p>
@@ -43,7 +44,7 @@ export default function PrivacyPage() {
       <ul>
         <li>
           <strong>Members of the family</strong> see everything on that family’s tree, including living people and children, and can download a copy
-          of it. They see each other’s names. Owners also see members’ email addresses and when they last signed in.
+          of it. They also see each other’s names and everything on the family’s message board, which that copy includes. Owners also see members’ email addresses and when they last signed in.
         </li>
         <li>
           <strong>Other people with an account</strong> who search for your surname see only the family’s name, its place of origin, how many members
@@ -86,7 +87,12 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Your account</strong> stays until you delete it in Settings, which takes effect straight away. If nobody else is in your family, its
-          tree and photos go too. Otherwise what you added stays with the family, and notices already sent to others may still mention your name.
+          tree, photos and messages go too. Otherwise what you added stays with the family, and notices already sent to others may still mention your name.
+        </li>
+        <li>
+          <strong>Messages on the board</strong> stay until you, a family head or we delete them. Deleting a message deletes its replies. If you delete your account,
+          your messages stay without your name, so delete them first if you want them gone. Taking someone off a tree doesn’t change messages that mention
+          them. Tell us if one should go.
         </li>
         <li>
           <strong>Privacy requests</strong> are deleted after {UNCONFIRMED_DAYS} days if the email address is never confirmed. Otherwise we keep them for{" "}

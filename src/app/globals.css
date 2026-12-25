@@ -20,6 +20,7 @@
   --color-on-accent: #ffffff;
   --color-danger: #c2281d;
   --color-danger-soft: #fbeae8;
+  --color-heart: #d1344b;
   --color-notice: #fdf3da;
   --color-notice-ink: #6a4a00;
 
@@ -49,6 +50,7 @@
     --color-on-accent: #03170d;
     --color-danger: #ff7a6e;
     --color-danger-soft: #371512;
+    --color-heart: #ff6b81;
     --color-notice: #33270a;
     --color-notice-ink: #f4d38a;
   }
@@ -233,6 +235,26 @@ input[type="file"]::file-selector-button {
 }
 @utility rise {
   animation: rise 520ms var(--ease-out) backwards;
+}
+/* A heart being given: a squeeze, a spring, and a ring that opens and fades. */
+@keyframes heart-pop {
+  from { transform: scale(0.5); }
+}
+@keyframes heart-ring {
+  from { transform: scale(0.3); opacity: 0.7; }
+  to { transform: scale(2); opacity: 0; }
+}
+.heart-pop {
+  animation: heart-pop 620ms var(--ease-spring);
+}
+.heart-pop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid currentColor;
+  border-radius: 99px;
+  opacity: 0;
+  animation: heart-ring 520ms var(--ease-out);
 }
 /* An open sheet has the bottom of the screen to itself. */
 .tab-bar {

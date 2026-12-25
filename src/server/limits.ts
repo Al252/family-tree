@@ -23,6 +23,8 @@ export const LIMITS = {
   privacyEmail: { max: 3, minutes: 24 * 60 },
   joinUser: { max: 5, minutes: 24 * 60 },
   startUser: { max: 3, minutes: 24 * 60 },
+  /** Messages and replies on the board. */
+  boardUser: { max: 30, minutes: 10 },
   testEmailUser: { max: 5, minutes: 60 },
 } as const;
 

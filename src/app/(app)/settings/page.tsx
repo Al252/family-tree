@@ -295,7 +295,7 @@ async function MembersSettings() {
       <div>
         <h2 className="title-2">Family members</h2>
         <p className="mt-1 text-sm text-muted">
-          Owners manage access, editors can add and change people and photos, viewers can only look.
+          Owners manage access, editors can add and change people and photos, viewers can only look. Everyone can write on the message board.
         </p>
       </div>
       <ul className="flex flex-col divide-y divide-line">

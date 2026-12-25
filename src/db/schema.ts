@@ -375,6 +375,43 @@ export const notifications = pgTable(
   (t) => [index("notifications_user_idx").on(t.userId, t.readAt)],
 );
 
+/**
+ * A family’s message board: posts, and replies to them (a reply has a parentId and can’t be replied to itself).
+ * Seen by every member of the family and nobody else. A private chat, if one is added, needs its own tables,
+ * because who may read these is decided by the family alone.
+ */
+export const boardPosts = pgTable(
+  "board_posts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    treeId: uuid("tree_id")
+      .notNull()
+      .references(() => trees.id, { onDelete: "cascade" }),
+    parentId: uuid("parent_id").references((): AnyPgColumn => boardPosts.id, { onDelete: "cascade" }),
+    /** Null once that account is deleted: what they wrote stays, without their name. */
+    authorId: uuid("author_id").references(() => users.id, { onDelete: "set null" }),
+    body: text("body").notNull(),
+    pinnedAt: timestamp("pinned_at", { withTimezone: true }),
+    editedAt: timestamp("edited_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("board_posts_tree_idx").on(t.treeId, t.createdAt), index("board_posts_parent_idx").on(t.parentId)],
+);
+
+/** Who put a heart on a post or reply. */
+export const boardHearts = pgTable(
+  "board_hearts",
+  {
+    postId: uuid("post_id")
+      .notNull()
+      .references(() => boardPosts.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.postId, t.userId] })],
+);
+
 /** Counters for limiting repeated attempts (sign-ins, sign-ups, emails). Keys are hashed. */
 export const rateLimits = pgTable("rate_limits", {
   key: text("key").primaryKey(),
