@@ -303,7 +303,7 @@ export async function BranchPanel({ branchId: id, onProfile = false }: { branchI
       {me.role === "owner" && (
         <section className="card p-5">
           <h2 className="text-sm font-semibold">Remove this branch</h2>
-          <p className="mt-1 text-sm text-muted">People stay in the tree. Edits to them follow the next branch up, if any.</p>
+          <p className="mt-1 text-sm text-muted">People stay in the tree. Edits to them follow the next branch up, if any. Messages sent to this branch stay visible only to the people who wrote in them.</p>
           <div className="mt-3">
             <ConfirmButton action={deleteBranch.bind(null, b.id)} label="Remove branch" prompt="Remove it?" confirmLabel="Remove" />
           </div>

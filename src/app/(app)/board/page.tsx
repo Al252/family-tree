@@ -4,6 +4,7 @@ import { Board } from "@/components/board/Board";
 import { Loading, Page, PageHeader } from "@/components/PageHeader";
 import { requirePageUser } from "@/server/auth";
 import { loadBoard, PAGE } from "@/server/board";
+import { settleDueSuccessions } from "@/server/succession";
 import { getTree } from "@/server/tree";
 
 export const metadata = { title: "Message board" };
@@ -11,11 +12,12 @@ export const metadata = { title: "Message board" };
 async function Content({ searchParams }: { searchParams: PageProps<"/board">["searchParams"] }) {
   const me = await requirePageUser();
   const show = Number((await searchParams).show) || PAGE;
-  const { posts, more, canModerate } = await loadBoard(me, show);
+  await settleDueSuccessions(me.treeId); // who leads decides who sees what
+  const { posts, more, targets } = await loadBoard(me, show);
   return (
     <>
       {/* Keyed by family, so nothing half-written or already seen carries over when they switch. */}
-      <Board key={me.treeId} treeId={me.treeId} meName={me.name} posts={posts} canModerate={canModerate} />
+      <Board key={me.treeId} treeId={me.treeId} meName={me.name} posts={posts} targets={targets} linked={!!me.personId} />
       {more && (
         <p className="mt-6 text-center">
           <Link href={`/board?show=${posts.length + PAGE}`} scroll={false} className="btn-secondary">

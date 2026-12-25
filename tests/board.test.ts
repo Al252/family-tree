@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { linkPieces, tidyMessage, whenLabel } from "@/lib/board";
+import { linkPieces, namesInShort, tidyMessage, whenLabel } from "@/lib/board";
 
 describe("board messages", () => {
   it("tidies stray space but keeps paragraphs", () => {
@@ -28,5 +28,13 @@ describe("board messages", () => {
     expect(whenLabel(new Date(2026, 11, 24, 9, 5), now)).toBe("09:05");
     expect(whenLabel(new Date(2026, 11, 23, 9, 5), now)).toBe("Yesterday, 09:05");
     expect(whenLabel(new Date(2025, 2, 3, 9, 5), now)).toBe("3 Mar 2025, 09:05");
+  });
+
+  it("names readers briefly", () => {
+    expect(namesInShort([])).toBe("");
+    expect(namesInShort(["Ruth"])).toBe("Ruth");
+    expect(namesInShort(["Ruth", "Sam"])).toBe("Ruth and Sam");
+    expect(namesInShort(["Ruth", "Sam", "Tom"])).toBe("Ruth, Sam and Tom");
+    expect(namesInShort(["Ruth", "Sam", "Tom", "Una", "Vi"])).toBe("Ruth, Sam and 3 others");
   });
 });

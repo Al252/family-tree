@@ -375,10 +375,13 @@ export const notifications = pgTable(
   (t) => [index("notifications_user_idx").on(t.userId, t.readAt)],
 );
 
+/** Who a post is for: the whole family, one branch, or the family's heads. */
+export const boardAudienceEnum = pgEnum("board_audience", ["family", "branch", "heads"]);
+
 /**
  * A family’s message board: posts, and replies to them (a reply has a parentId and can’t be replied to itself).
- * Seen by every member of the family and nobody else. A private chat, if one is added, needs its own tables,
- * because who may read these is decided by the family alone.
+ * Who may read a conversation depends on its post's audience and on who is in that group at the time; see
+ * src/server/board.ts. A private chat, if one is added, needs its own tables, because its readers are picked one by one.
  */
 export const boardPosts = pgTable(
   "board_posts",
@@ -390,6 +393,11 @@ export const boardPosts = pgTable(
     parentId: uuid("parent_id").references((): AnyPgColumn => boardPosts.id, { onDelete: "cascade" }),
     /** Null once that account is deleted: what they wrote stays, without their name. */
     authorId: uuid("author_id").references(() => users.id, { onDelete: "set null" }),
+    /** On posts only; a reply is for whoever its post is for. */
+    audience: boardAudienceEnum("audience").notNull().default("family"),
+    /** With audience "branch". Null there means the branch was removed: only those who wrote in it still see it. */
+    branchId: uuid("branch_id").references(() => branches.id, { onDelete: "set null" }),
+    announcement: boolean("announcement").notNull().default(false),
     body: text("body").notNull(),
     pinnedAt: timestamp("pinned_at", { withTimezone: true }),
     editedAt: timestamp("edited_at", { withTimezone: true }),
@@ -410,6 +418,23 @@ export const boardHearts = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
   },
   (t) => [primaryKey({ columns: [t.postId, t.userId] })],
+);
+
+/** Someone asked for a message to be looked at. While it is open, whoever handles it can read that conversation. */
+export const boardReports = pgTable(
+  "board_reports",
+  {
+    messageId: uuid("message_id")
+      .notNull()
+      .references(() => boardPosts.id, { onDelete: "cascade" }),
+    reporterId: uuid("reporter_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    reason: text("reason").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.messageId, t.reporterId] })],
 );
 
 /** Counters for limiting repeated attempts (sign-ins, sign-ups, emails). Keys are hashed. */

@@ -2,19 +2,19 @@
 
 import Link from "next/link";
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
-import { heartMessage, pinPost, removeMessage, saveMessage, type BoardResult } from "@/app/actions/board";
+import { closeReport, heartMessage, pinPost, removeMessage, reportToOwners, saveMessage, type BoardResult } from "@/app/actions/board";
 import { Avatar } from "@/components/Avatar";
-import { HeartIcon, MoreIcon, PinIcon } from "@/components/icons";
-import { linkPieces, MAX_MESSAGE } from "@/lib/board";
+import { HeartIcon, MegaphoneIcon, MoreIcon, PinIcon } from "@/components/icons";
+import { linkPieces, MAX_MESSAGE, MAX_REASON } from "@/lib/board";
 import type { BoardMessage, BoardPost } from "@/server/board";
-import { ReplyBox } from "./Composer";
+import { AudienceIcon, ReplyBox } from "./Composer";
 import { When } from "./When";
 
 /** On the board itself, a long conversation shows its latest replies and a way to the rest. */
 const REPLIES_SHOWN = 3;
 const nameOf = (m: BoardMessage) => m.author?.name ?? "Former member";
 
-export function PostCard({ post, treeId, canModerate, fresh, arrived, single }: { post: BoardPost; treeId: string; canModerate: boolean; fresh: boolean; arrived: boolean; single: boolean }) {
+export function PostCard({ post, treeId, fresh, arrived, single }: { post: BoardPost; treeId: string; fresh: boolean; arrived: boolean; single: boolean }) {
   const [first] = useState(() => new Set(post.replies.map((r) => r.id)));
   // Hiding a single reply behind a link would take as much room as showing it.
   const hidden = single || post.replies.length <= REPLIES_SHOWN + 1 ? 0 : post.replies.length - REPLIES_SHOWN;
@@ -24,18 +24,29 @@ export function PostCard({ post, treeId, canModerate, fresh, arrived, single }: 
         m={post}
         size={44}
         badge={
-          (post.pinned || fresh) && (
-            <>
-              {fresh && <span className="chip bg-accent-soft text-accent-strong">{post.mine ? "New reply" : "New"}</span>}
-              {post.pinned && (
-                <span className="chip">
-                  <PinIcon size={14} /> Pinned
-                </span>
-              )}
-            </>
-          )
+          <>
+            {fresh && <span className="chip bg-accent-soft text-accent-strong">{post.mine ? "New reply" : "New"}</span>}
+            {post.announcement && (
+              <span className="chip bg-notice text-notice-ink">
+                <MegaphoneIcon size={15} /> Announcement
+              </span>
+            )}
+            {post.pinned && (
+              <span className="chip">
+                <PinIcon size={14} /> Pinned
+              </span>
+            )}
+          </>
         }
-        pin={canModerate ? { pinned: post.pinned } : undefined}
+        audience={
+          <span className="inline-flex min-w-0 items-center gap-1">
+            <AudienceIcon audience={post.audience} size={15} className="shrink-0" />
+            <span className="sr-only">Seen by: </span>
+            {post.audienceLabel}
+          </span>
+        }
+        pin={post.canPin ? { pinned: post.pinned } : undefined}
+        canTakePart={!post.viaReport}
         replyCount={post.replies.length}
       />
       <div className="flex flex-col gap-3 sm:pl-[58px]">
@@ -48,28 +59,46 @@ export function PostCard({ post, treeId, canModerate, fresh, arrived, single }: 
           <ul className="flex flex-col gap-4">
             {post.replies.slice(hidden).map((r) => (
               <li key={r.id} className={first.has(r.id) ? "" : "rise"}>
-                <Message m={r} size={32} />
+                <Message m={r} size={32} canTakePart={!post.viaReport} />
               </li>
             ))}
           </ul>
         )}
-        <ReplyBox treeId={treeId} postId={post.id} to={nameOf(post)} />
+        {post.viaReport ? (
+          <p className="text-sm text-muted">You can read this conversation because of the report. Once you’ve dealt with it, you won’t see it any more.</p>
+        ) : (
+          <ReplyBox treeId={treeId} postId={post.id} to={nameOf(post)} />
+        )}
       </div>
     </article>
   );
 }
 
-function Message({ m, size, badge, pin, replyCount = 0 }: { m: BoardMessage; size: number; badge?: React.ReactNode; pin?: { pinned: boolean }; replyCount?: number }) {
-  const [mode, setMode] = useState<"read" | "edit" | "delete">("read");
+interface MessageProps {
+  m: BoardMessage;
+  size: number;
+  badge?: React.ReactNode;
+  audience?: React.ReactNode;
+  pin?: { pinned: boolean };
+  canTakePart: boolean;
+  replyCount?: number;
+}
+
+function Message({ m, size, badge, audience, pin, canTakePart, replyCount = 0 }: MessageProps) {
+  const [mode, setMode] = useState<"read" | "edit" | "delete" | "report">("read");
+  const [reported, setReported] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  const run = (action: () => Promise<BoardResult>) =>
+  const run = (action: () => Promise<BoardResult>, then?: () => void) =>
     start(async () => {
       setError(null);
       try {
         const r = await action();
         if (r.error) setError(r.error);
-        else setMode("read");
+        else {
+          setMode("read");
+          then?.();
+        }
       } catch {
         setError("That didn’t work. Check your connection and try again.");
       }
@@ -79,6 +108,7 @@ function Message({ m, size, badge, pin, replyCount = 0 }: { m: BoardMessage; siz
   const choices = [
     ...(pin ? [{ label: pin.pinned ? "Unpin" : "Pin to the top", run: () => run(() => pinPost(m.id, !pin.pinned)) }] : []),
     ...(m.mine ? [{ label: "Edit", run: () => setMode("edit") }] : []),
+    ...(m.canReport && !reported ? [{ label: "Report", run: () => setMode("report") }] : []),
     ...(m.canDelete ? [{ label: "Delete", danger: true, run: () => setMode("delete") }] : []),
   ];
 
@@ -104,9 +134,12 @@ function Message({ m, size, badge, pin, replyCount = 0 }: { m: BoardMessage; siz
               )}
               {badge}
             </p>
-            <p className="text-sm text-muted">
-              <When at={m.createdAt} />
-              {m.edited && " · Edited"}
+            <p className="flex flex-wrap gap-x-3 text-sm text-muted">
+              <span>
+                <When at={m.createdAt} />
+                {m.edited && " · Edited"}
+              </span>
+              {audience}
             </p>
           </div>
           {choices.length > 0 && mode === "read" && <Menu label={`Options for ${m.mine ? "your" : `${name}’s`} message`} choices={choices} busy={pending} />}
@@ -128,6 +161,29 @@ function Message({ m, size, badge, pin, replyCount = 0 }: { m: BoardMessage; siz
           </p>
         )}
 
+        {m.reports.length > 0 && mode === "read" && (
+          <div className="note mt-3 flex flex-col gap-3">
+            {m.reports.map((r, i) => (
+              <p key={i} className="break-words">
+                <strong className="font-semibold">Reported by {r.by}:</strong> {r.reason}
+              </p>
+            ))}
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="btn-secondary" disabled={pending} onClick={() => run(() => closeReport(m.id))}>
+                {pending ? "Working…" : "It can stay"}
+              </button>
+              <button type="button" className="btn-danger" disabled={pending} onClick={() => setMode("delete")}>
+                Delete it
+              </button>
+            </div>
+          </div>
+        )}
+        {mode === "report" && <ReportForm pending={pending} onSend={(reason) => run(() => reportToOwners(m.id, reason), () => setReported(true))} onCancel={() => setMode("read")} />}
+        {reported && (
+          <p role="status" className="mt-3 text-sm text-muted">
+            Reported. You’ll get a notice once someone has looked at it.
+          </p>
+        )}
         {mode === "delete" && (
           <div role="group" aria-label="Delete this message?" className="mt-3 flex flex-wrap items-center gap-2 text-[15px]">
             <span className="mr-1 text-ink-2">
@@ -146,7 +202,7 @@ function Message({ m, size, badge, pin, replyCount = 0 }: { m: BoardMessage; siz
             {error}
           </p>
         )}
-        {mode !== "edit" && <Heart m={m} onError={setError} />}
+        {mode !== "edit" && canTakePart && <Heart m={m} onError={setError} />}
       </div>
     </div>
   );
@@ -168,6 +224,36 @@ function EditForm({ body, pending, onSave, onCancel }: { body: string; pending: 
       <div className="flex gap-2">
         <button type="submit" className="btn-primary" disabled={pending || !text.trim()}>
           {pending ? "Saving…" : "Save"}
+        </button>
+        <button type="button" className="btn-secondary" disabled={pending} onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function ReportForm({ pending, onSend, onCancel }: { pending: boolean; onSend: (reason: string) => void; onCancel: () => void }) {
+  const [text, setText] = useState("");
+  return (
+    <form action={() => onSend(text)} className="mt-3 flex flex-col gap-3">
+      <label className="flex flex-col gap-2 text-[15px]">
+        <span className="font-medium">What’s wrong with it?</span>
+        <textarea
+          autoFocus
+          value={text}
+          maxLength={MAX_REASON}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => e.key === "Escape" && onCancel()}
+          className="field field-sizing-content max-h-[40vh] min-h-20 resize-none"
+        />
+      </label>
+      <p className="text-sm text-muted">
+        This goes to the family’s owners, with your name. They can read this whole conversation until they’ve dealt with it. Whoever wrote the message isn’t told.
+      </p>
+      <div className="flex gap-2">
+        <button type="submit" className="btn-primary" disabled={pending || !text.trim()}>
+          {pending ? "Sending…" : "Report"}
         </button>
         <button type="button" className="btn-secondary" disabled={pending} onClick={onCancel}>
           Cancel
