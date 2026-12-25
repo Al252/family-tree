@@ -5,14 +5,16 @@ import { ChevronIcon } from "@/components/icons";
 import { Loading, Page } from "@/components/PageHeader";
 import { requirePageUser } from "@/server/auth";
 import { loadPost } from "@/server/board";
+import { settleDueSuccessions } from "@/server/succession";
 
 export const metadata = { title: "Message" };
 
 async function Content({ params }: { params: PageProps<"/board/[id]">["params"] }) {
   const me = await requirePageUser();
   const { id } = await params;
-  const found = await loadPost(me, id);
-  return <Board key={`${me.treeId}/${id}`} single treeId={me.treeId} meName={me.name} posts={found ? [found.post] : []} canModerate={!!found?.canModerate} />;
+  await settleDueSuccessions(me.treeId); // who leads decides who sees what
+  const post = await loadPost(me, id);
+  return <Board key={`${me.treeId}/${id}`} treeId={me.treeId} meName={me.name} posts={post ? [post] : []} />;
 }
 
 /** One conversation in full, which is where notices lead. */

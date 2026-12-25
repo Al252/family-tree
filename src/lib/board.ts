@@ -1,6 +1,8 @@
 /** Longest message anyone can post. */
 export const MAX_MESSAGE = 4000;
 
+export const MAX_REASON = 500;
+
 /** Tidy what someone typed: no stray space at the ends, and never more than one empty line in a row. */
 export function tidyMessage(raw: string) {
   return raw
@@ -44,4 +46,15 @@ export function whenLabel(at: Date, now: Date) {
   if (sameDay(at, yesterday)) return `Yesterday, ${time}`;
   const year = at.getFullYear() === now.getFullYear() ? undefined : ("numeric" as const);
   return `${at.toLocaleDateString("en-GB", { day: "numeric", month: "short", year })}, ${time}`;
+}
+
+/** Who a new post is for, as the form sends it: "family", "heads", or a branch's id. */
+export type Target = string;
+
+/** "Ruth", "Ruth and Sam", "Ruth, Sam and 3 others". */
+export function namesInShort(names: string[]) {
+  if (!names.length) return "";
+  if (names.length <= 2) return names.join(" and ");
+  if (names.length === 3) return `${names[0]}, ${names[1]} and ${names[2]}`;
+  return `${names[0]}, ${names[1]} and ${names.length - 2} others`;
 }

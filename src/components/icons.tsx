@@ -101,3 +101,6 @@ export const PinIcon = (p: P) => (
 export const SendIcon = (p: P) => (
   <svg {...base(p)}><path d="M12 19V5M5.500 11.500 12 5l6.500 6.500" /></svg>
 );
+export const MegaphoneIcon = (p: P) => (
+  <svg {...base(p)}><path d="M4 10v4a1 1 0 0 0 1 1h3l9 4.500v-15L8 9H5a1 1 0 0 0-1 1ZM8 15l1.500 5h2.500l-1.300-4M20 10v4" /></svg>
+);

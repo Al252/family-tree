@@ -43,7 +43,7 @@ export default function ImportPage() {
             </a>
           </div>
           <p className="mt-3 text-xs text-muted">
-            GEDCOM opens in any genealogy program. The backup holds everything this app stores, except the photo files themselves.
+            GEDCOM opens in any genealogy program. The backup holds the whole tree and the board messages you can see, but not the photo files themselves.
           </p>
         </section>
       </div>

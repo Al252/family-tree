@@ -25,6 +25,8 @@ export const LIMITS = {
   startUser: { max: 3, minutes: 24 * 60 },
   /** Messages and replies on the board. */
   boardUser: { max: 30, minutes: 10 },
+  /** Asking for a message to be looked at. */
+  reportUser: { max: 10, minutes: 60 },
   testEmailUser: { max: 5, minutes: 60 },
 } as const;
 

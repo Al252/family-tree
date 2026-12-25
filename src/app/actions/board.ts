@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/server/auth";
-import { deleteMessage, editMessage, markSeen, pinMessage, setHeart, writeMessage } from "@/server/board";
+import { deleteMessage, editMessage, keepReported, markSeen, pinMessage, reportMessage, setHeart, writePost, writeReply } from "@/server/board";
 
 export interface BoardResult {
   error?: string;
@@ -23,10 +23,21 @@ async function run(task: (me: Awaited<ReturnType<typeof requireUser>>) => Promis
 }
 
 /** `treeId` is the family whose board was on screen: they may have switched to another one in a different tab since. */
-export async function postMessage(treeId: string, parentId: string | null, body: string) {
+function checkFamily(me: { treeId: string }, treeId: string) {
+  if (me.treeId !== treeId) throw new Error("You’ve switched to another family since opening this page. Reload it first, so this goes to the right one.");
+}
+
+export async function postMessage(treeId: string, to: string, announcement: boolean, body: string) {
   return run(async (me) => {
-    if (me.treeId !== treeId) throw new Error("You’ve switched to another family since opening this page. Reload it first, so this goes to the right one.");
-    await writeMessage(me, String(body), parentId);
+    checkFamily(me, treeId);
+    await writePost(me, String(body), String(to), announcement === true);
+  });
+}
+
+export async function postReply(treeId: string, postId: string, body: string) {
+  return run(async (me) => {
+    checkFamily(me, treeId);
+    await writeReply(me, String(body), String(postId));
   });
 }
 
@@ -44,6 +55,14 @@ export async function pinPost(id: string, pinned: boolean) {
 
 export async function heartMessage(id: string, on: boolean) {
   return run((me) => setHeart(me, id, on === true));
+}
+
+export async function reportToOwners(id: string, reason: string) {
+  return run((me) => reportMessage(me, id, String(reason)));
+}
+
+export async function closeReport(id: string) {
+  return run((me) => keepReported(me, id));
 }
 
 /** Called once posts with unread notices are on screen, so the bell stops counting them. */
