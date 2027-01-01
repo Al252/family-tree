@@ -66,7 +66,7 @@ export const TreeWorld = memo(function TreeWorld({
     near ? near(Math.min(l.from[0], l.to[0]), Math.min(l.from[1], l.to[1]), Math.max(l.from[0], l.to[0]), Math.max(l.from[1], l.to[1])) : true;
 
   const line = (l: Limb, kind: "limb" | "perch" | "link") => {
-    const parents = partnersOf(l.family);
+    const parents = l.sibling ? [l.sibling] : partnersOf(l.family);
     const child = l.child;
     const on = child ? !!lit?.has(child) && parents.some((p) => lit.has(p)) : !!lit && parents.every((p) => lit.has(p));
     let hidden = false;

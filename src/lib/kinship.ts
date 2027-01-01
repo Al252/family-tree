@@ -95,8 +95,7 @@ export function kinPath(g: FamilyGraph, a: string, b: string): string[] | null {
       return path;
     }
     // Siblings are a step of their own only when nobody knows who their parents are.
-    const orphans = g.parentFamilies(cur).flatMap((f) => (f.partner1Id || f.partner2Id ? [] : f.childIds));
-    for (const n of [...g.parents(cur), ...g.children(cur), ...orphans, ...g.partners(cur)]) {
+    for (const n of [...g.parents(cur), ...g.children(cur), ...g.orphanSiblings(cur), ...g.partners(cur)]) {
       if (from.has(n) || !g.has(n)) continue;
       from.set(n, cur);
       queue.push(n);

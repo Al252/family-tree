@@ -42,7 +42,7 @@ export interface Layout {
   perches: Limb[];
   /** Union markers between partners. */
   dots: [number, number][];
-  /** Long parent-to-child links between separately laid-out branches (drawn dashed). */
+  /** Long parent-to-child links between separately laid-out branches, and siblings whose parents are unknown (drawn dashed). */
   links: Limb[];
   width: number;
   height: number;
@@ -55,6 +55,8 @@ export interface Limb {
   family: string;
   /** Missing on the line between two partners. */
   child?: string;
+  /** Who `child` is joined to when their parents are unknown: a brother or sister beside them. */
+  sibling?: string;
 }
 
 /** One person: a round portrait with their name and years below it. */
@@ -157,6 +159,11 @@ export class FamilyGraph {
     const out: string[] = [];
     for (const f of this.parentFamilies(id)) for (const c of f.childIds) if (c !== id && !out.includes(c)) out.push(c);
     return out;
+  }
+
+  /** Brothers and sisters known only as such: the family they share has no parents in it. */
+  orphanSiblings(id: string): string[] {
+    return this.parentFamilies(id).flatMap((f) => (f.partner1Id || f.partner2Id ? [] : f.childIds.filter((c) => c !== id)));
   }
 
   has(id: string) {
@@ -367,26 +374,33 @@ export function layoutTree(g: FamilyGraph, focusId: string, opts: LayoutOptions)
     block = mergeBlocks(shifted, translate(anc, 0, 0));
   }
 
-  // Siblings sit to the right of everything on the focus row, joined to the parents' union.
+  // Siblings sit to the right of everything on the focus row, joined to the parents' union,
+  // or to the focus person when nobody knows who the parents are.
   const joint = anc.union;
-  if (joint) {
+  const links: Limb[] = [];
+  const beside = joint ? g.siblings(focusId) : g.orphanSiblings(focusId);
+  if (beside.length) {
     const shown = new Set(block.nodes.map((n) => n.id));
-    const sibs = g.siblings(focusId).filter((s) => g.has(s) && !shown.has(s));
+    const sibs = beside.filter((s) => g.has(s) && !shown.has(s));
     if (sibs.length) {
       const rowRight = Math.max(...block.nodes.filter((n) => n.y === 0).map((n) => n.x + CARD_W));
+      const focusX = block.nodes.find((n) => n.id === focusId)!.x + CARD_W / 2;
       let x = rowRight + SIBLING_GAP * 2;
       for (const s of sibs) {
         block.nodes.push({ id: s, x, y: 0 });
-        block.limbs.push({ family: g.parentFamily(focusId)!.id, child: s, from: joint, to: [x + CARD_W / 2, PERCH] });
+        const family = g.parentFamily(focusId)!.id;
+        const to: [number, number] = [x + CARD_W / 2, PERCH];
+        if (joint) block.limbs.push({ family, child: s, from: joint, to });
+        else links.push({ family, child: s, sibling: focusId, from: [focusX, PERCH], to });
         x += CARD_W + SIBLING_GAP;
       }
     }
   }
 
-  return finish(block);
+  return finish(block, links);
 }
 
-/** Generation number per person: parents one above their children, partners level. */
+/** Generation number per person: parents one above their children, partners and siblings level. */
 function generations(g: FamilyGraph): Map<string, number> {
   const gen = new Map<string, number>();
   for (const start of g.people.keys()) {
@@ -405,6 +419,7 @@ function generations(g: FamilyGraph): Map<string, number> {
       g.parents(cur).forEach((p) => visit(p, c - 1));
       g.children(cur).forEach((k) => visit(k, c + 1));
       g.partners(cur).forEach((p) => visit(p, c));
+      g.orphanSiblings(cur).forEach((s) => visit(s, c));
     }
   }
   return gen;
@@ -441,7 +456,7 @@ export function layoutEveryone(g: FamilyGraph): Layout {
     component.set(id, compIdx);
     while (stack.length) {
       const cur = stack.pop()!;
-      for (const n of [...g.parents(cur), ...g.children(cur), ...g.partners(cur)]) {
+      for (const n of [...g.parents(cur), ...g.children(cur), ...g.partners(cur), ...g.orphanSiblings(cur)]) {
         if (g.has(n) && !component.has(n)) {
           component.set(n, compIdx);
           stack.push(n);
@@ -492,6 +507,15 @@ export function layoutEveryone(g: FamilyGraph): Layout {
   const links: Limb[] = [];
   for (const f of g.families) {
     const parents = [f.partner1Id, f.partner2Id].map((p) => (p ? pos.get(p) : undefined)).filter((p): p is PlacedNode => !!p);
+    if (!f.partner1Id && !f.partner2Id) {
+      // Unknown parents: join each sibling to the next along.
+      const row = f.childIds.flatMap((c) => pos.get(c) ?? []).sort((a, b) => a.x - b.x);
+      for (let i = 1; i < row.length; i++) {
+        const [a, b] = [row[i - 1], row[i]];
+        links.push({ family: f.id, child: b.id, sibling: a.id, from: [a.x + CARD_W / 2, a.y + PERCH], to: [b.x + CARD_W / 2, b.y + PERCH] });
+      }
+      continue;
+    }
     if (!parents.length) continue;
     let ux: number, uy: number;
     if (parents.length === 2 && parents[0].y === parents[1].y) {
