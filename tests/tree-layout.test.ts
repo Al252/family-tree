@@ -58,6 +58,19 @@ describe("layoutTree", () => {
     expect(l.nodes.every((n) => n.x >= 0 && n.y >= 0)).toBe(true);
   });
 
+  it("shows siblings beside someone whose parents are unknown, joined by a line", () => {
+    const g3 = new FamilyGraph([person("ann"), person("bob"), person("cat")], [
+      { id: "s", partner1Id: null, partner2Id: null, childIds: ["ann", "bob", "cat"] },
+    ]);
+    for (const view of ["hourglass", "ancestors"] as const) {
+      const l = layoutTree(g3, "ann", { view });
+      expect(l.nodes.map((n) => n.id).sort()).toEqual(["ann", "bob", "cat"]);
+      expect(new Set(l.nodes.map((n) => n.y)).size).toBe(1);
+      expect(noOverlap(l.nodes)).toBe(true);
+      expect(l.links.map((x) => [x.sibling, x.child])).toEqual([["ann", "bob"], ["ann", "cat"]]);
+    }
+  });
+
   it("survives loops in bad data", () => {
     const loop = new FamilyGraph([person("a"), person("b")], [
       { id: "x", partner1Id: "a", partner2Id: null, childIds: ["b"] },
@@ -87,5 +100,18 @@ describe("everyone view", () => {
     expect(l.nodes.length).toBe(ps.length);
     expect(noOverlap(l.nodes)).toBe(true);
     expect(l.links.length).toBeGreaterThan(0);
+  });
+
+  it("joins siblings whose parents are unknown, level with each other", () => {
+    // Ruth married into the family; her sister Vera is known, their parents aren't.
+    const l = layoutTree(
+      new FamilyGraph([...people, person("vera")], [...families, { id: "s", partner1Id: null, partner2Id: null, childIds: ["ruth", "vera"] }]),
+      "",
+      { view: "everyone" },
+    );
+    const y = (id: string) => l.nodes.find((n) => n.id === id)!.y;
+    expect(y("vera")).toBe(y("ruth"));
+    expect(noOverlap(l.nodes)).toBe(true);
+    expect(l.links.filter((x) => x.sibling).map((x) => [x.sibling, x.child].sort())).toEqual([["ruth", "vera"]]);
   });
 });

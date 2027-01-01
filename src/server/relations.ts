@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 
-const { families, familyChildren } = schema;
+const { events, families, familyChildren } = schema;
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Exec = typeof db | Tx;
 
@@ -83,17 +83,24 @@ export async function linkPartner(ex: Exec, treeId: string, a: string, b: string
   await ex.insert(families).values({ treeId, partner1Id: a, partner2Id: b, type: "married" });
 }
 
-/** Make `b` a sibling of `a` by giving them the same parents (creating an unknown-parents family if needed). */
+/**
+ * Make `a` and `b` siblings by giving them the same parents: those of `a`, else those of `b`, else an unknown-parents
+ * family. Anyone already their sibling in an unknown-parents family comes along, so nobody ends up in two.
+ */
 export async function linkSibling(ex: Exec, treeId: string, a: string, b: string) {
   if (a === b) throw new Error("A person cannot be their own sibling.");
-  const [fam] = await parentFamilies(ex, a);
-  if (fam) {
-    await addChild(ex, fam.id, b);
-    return;
+  const theirs = [...(await parentFamilies(ex, a)), ...(await parentFamilies(ex, b))];
+  const unknown = theirs.filter((f) => !f.partner1Id && !f.partner2Id);
+  const fam = theirs.find((f) => f.partner1Id || f.partner2Id) ?? unknown[0] ?? (await ex.insert(families).values({ treeId }).returning())[0];
+  await addChild(ex, fam.id, a);
+  await addChild(ex, fam.id, b);
+  for (const f of unknown) {
+    if (f.id === fam.id) continue;
+    const together = await ex.select({ childId: familyChildren.childId }).from(familyChildren).where(eq(familyChildren.familyId, f.id));
+    for (const c of together) await addChild(ex, fam.id, c.childId);
+    await ex.update(events).set({ familyId: fam.id }).where(eq(events.familyId, f.id));
+    await ex.delete(families).where(eq(families.id, f.id));
   }
-  const [created] = await ex.insert(families).values({ treeId }).returning();
-  await addChild(ex, created.id, a);
-  await addChild(ex, created.id, b);
 }
 
 export async function link(ex: Exec, treeId: string, relation: Relation, of: string, personId: string, familyId?: string | null) {

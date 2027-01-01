@@ -63,13 +63,14 @@ export function useSheet(onClose: () => void) {
     let grab: { id: number; from: number; y: number; moved: boolean; full: boolean } | null = null;
     let trail: { t: number; y: number }[] = [];
     const down = (e: PointerEvent) => {
+      // Forget the last drag first: a tap after it must never be mistaken for its end.
+      trail = [];
       const inside = scroller.contains(e.target as Node);
       // Fully open, the content scrolls; the sheet moves by its top.
       if (target === 0 && inside && !(e.target as HTMLElement).closest("[data-grab]")) return;
       cancelAnimationFrame(frame);
       frame = 0;
       grab = { id: e.pointerId, from: e.clientY, y, moved: false, full: target === 0 };
-      trail = [];
     };
     const move = (e: PointerEvent) => {
       if (grab?.id !== e.pointerId) return;
@@ -101,8 +102,9 @@ export function useSheet(onClose: () => void) {
         scroller.style.overflowY = "";
       } else if (target !== 0) go(half());
     };
+    // The click that ends a drag isn't a tap. Clicks from the keyboard (detail 0) always count.
     const swallow = (e: MouseEvent) => {
-      if (trail.length) e.preventDefault();
+      if (trail.length && e.detail) e.preventDefault();
     };
     el.addEventListener("pointerdown", down);
     el.addEventListener("pointermove", move);
